@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+.env
+.env.*
+!.env.example
+.wrangler
+
+# Local tooling for AI assistants (third-party skills and their working files)
+.claude/skills/
+.claude/settings.local.json
+.impeccable/

@@ -1,0 +1,116 @@
+# Architecture
+
+How Tracksnare finds an artist's songs, decides which ones are real and playable, and builds the playlist file. Every rule here is general: none is tuned for one artist. The real cases mentioned are the ones that revealed each rule.
+
+## Overview
+
+```
+Browser (visitor)                                         Cloudflare Pages
+┌──────────────────────────────────────────────┐          ┌──────────────────────┐
+│ React UI (pages/, components/, three/)       │          │ static files (dist/) │
+│        │                                     │          │                      │
+│ useResearch ─► research.ts ─► merge.ts       │  /api/*  │ functions/api        │
+│                    │                         │ ───────► │   server/proxy.ts    │
+│ http.ts: one queue per source + IndexedDB    │          │   (Genius, Discogs,  │
+│ cache (7 days)                               │          │    Last.fm tokens)   │
+└────┬──────────────┬──────────────┬───────────┘          └──────────────────────┘
+     ▼              ▼              ▼
+ MusicBrainz      Deezer      iTunes Search
+ (1 req/s)       (JSONP)      (~20 req/min)
+```
+
+The search runs in the visitor's browser, so every visitor uses their own quota of the public APIs. Only the sources that need a private token go through the proxy, which allows a fixed list of read-only paths and caches answers at the edge.
+
+## The search (`src/lib/research.ts`)
+
+The engine collects **observations** ("MusicBrainz says recording X credits this artist as producer"). `merge.ts` turns them into songs. Phases:
+
+1. **Identity.** The artist, their aliases and legal name, other spellings ("Travi$ Scott"), and their bands. Every name is used later to search Apple Music and Genius, because a record can be published under any of them.
+2. **Records.** MusicBrainz releases *by* the artist and releases by others *where they appear* (`release?track_artist`). Both are needed: with only the second, "Rodeo" was missing and its songs took the album of a bootleg mixtape.
+3. **Loose recordings, relationship credits and compositions** (producer, writer, engineer…).
+4. **Genius** (and Discogs, off by default) in parallel. Genius adds featurings, uncredited vocals and exact Spotify/YouTube links.
+5. **Deezer confirmation.** By ISRC or, without one, by title + artist + duration. Deezer says who performs and gives the cover, the preview and the release date.
+6. **Apple Music.** It runs in parallel from the start, on its own rate limit:
+   - the artist's whole Apple catalogue by exact name;
+   - the albums of songs found so far, by barcode (UPC from MusicBrainz or Deezer);
+   - in a deep search, one search per song.
+
+   At the end there is a sweep of what is left, the catalogues of other artists for songs on their records, and two last steps:
+   - links from MusicBrainz/Genius that no longer open are removed;
+   - songs with only such a link are turned into the exact track, or stop counting.
+7. **Apple-only songs.** Tracks in the artist's Apple catalogue that no other source knows are added with Apple Music as their source (a release too new for MusicBrainz, a featuring credited only in the title). Only tracks clearly of this artist count: on a record with an already confirmed song, or by an Apple artist ID that at least two confirmed songs share. This keeps homonyms out.
+
+**Search levels** (`Depth`): *Deep* has no caps and checks songs one by one on Apple Music. *Quick* uses the caps in `QUICK`.
+
+**Resilience:**
+- Each source has its own queue and pace (`src/lib/http.ts`). Genius runs at 2 requests/s: at ~8/s it blocked the token for 50 minutes.
+- If a source asks to wait more than 90 s, the search goes on without it, says so, and redoes the result the next time it is opened.
+- Suggestions in the search box are marked `urgent` and skip the queue and the IndexedDB cache, so they appear at once even during a long search.
+
+**Saved results** live in IndexedDB. They are redone automatically after 7 days (`STALE_MS`), and "Search again" ignores the cache to see new releases. Bump `RESULT_VERSION` when the result format changes.
+
+## Merging (`src/lib/merge.ts`)
+
+Observations become one song when:
+
+- they share an **ISRC**; or
+- they lead to the **same Deezer track**; or
+- they have the **same title and version**, **an artist in common**, and **a length within ±6 s**:
+  - the researched artist counts under any of their names ("Ye" / "Kanye West");
+  - the Deezer copy's length wins;
+  - Genius/Discogs have no length;
+  - copies found only on compilations or DJ mixes join without comparing lengths.
+
+**Generic titles** ("Intro", "Outro", "Interlude", "Skit"…) only join by title when they share a record. Otherwise Drake's 2022 "Intro" merged with 2007 and 2010 mixtape intros and took their date.
+
+Other rules:
+
+- **Lead or featured:** the official title ("feat.") decides; otherwise the best-supported credit.
+- **Confidence** per source: Deezer and Apple 3, MusicBrainz/Discogs/Genius 2.
+- **Bands:** being a member is not proof. A band's song only counts when a source puts the artist on it.
+- **Videos** (`video: true` on MusicBrainz) and **iTunes-only tracks** (`isStreamable: false`) are dropped.
+- **Date:** the earliest of the official records and the Deezer copy. Then, in this order of fallback:
+  - Apple Music's release date of the track;
+  - Genius's date, last, because it is often the first leak's ("Joni": August 2021 on Genius, released December 2024).
+
+## "On Apple Music"
+
+A song is only shown when it has its **exact Apple Music track** (`Song.apple`: link plus Apple's own title, artist and album). A Genius link or a MusicBrainz album page is not enough on its own. Instrumental versions do not count as songs where the artist sings or features; they still count for production or writing.
+
+## The playlist file (`exporters.ts`, `clean.ts`, `apple.ts`)
+
+Playlists are created by importing a CSV into **Soundiiz**, using Soundiiz's own export format:
+
+```
+title,artist,album,isrc,platform,trackId,duration,addedDate,addedBy,url
+```
+
+At export, each selected song goes through these steps:
+
+1. **Apple's names** (`appleTags`): title, artist and album exactly as Apple Music writes them. Soundiiz matches by name, and MusicBrainz spellings failed.
+2. **Apple's track as it is now** (`appleNow`, 150 tracks per request):
+   - its length;
+   - its release date (fills songs without one);
+   - its place on its record (same-date songs keep the record's track order);
+   - whether it still exists. Taken-down tracks are left out and listed.
+3. **The ISRC** (`originalIsrcs`). Soundiiz picks the exact recording by ISRC, and an ISRC Apple does not have makes it drop the song. Apple never says its ISRCs, so a code is only sent when:
+   - Deezer says it is this song (same title and version, not the edited copy) with the Apple track's length (±6 s);
+   - **and** Apple has the record it comes from (that record's barcode, looked up on Apple).
+
+   If no candidate passes, the line goes without an ISRC.
+4. **Originals first** (`appleOriginals`). When we only know Apple's clean copy, the original is looked for through its record's barcode. Without a known ISRC, the explicit copy with the same title and version is searched on Deezer, whatever its length, and accepted only on a record with the same name. In "Eaters" the clean mix is 4:21 and the original 3:43. Apple's clean copy is only used when it is the only one.
+5. **Apple track ID and link** in `platform`/`trackId`/`url`.
+6. **Order and parts.** Sorted by the chosen field. Ties go by record and track number. The file is split into parts of 200 songs.
+
+Several artists can share one playlist. Their saved results are combined in the wizard, and a track found in both goes in once.
+
+## Internationalisation (`src/lib/i18n.ts`)
+
+UI texts live in `es` and `en` dictionaries with the same keys. The engine writes its messages in Spanish, and `tx()` translates them at display time through `EXACT` and `PATTERNS`. That way saved results work in both languages. English is the default; the visitor's choice is remembered.
+
+## Front end
+
+- React 19 + Vite + TypeScript.
+- 3D scenes with three.js, loaded separately (`components/Stage.tsx`, `three/`): a wave of light points on the home page, and the artist's photo with their covers orbiting on the artist page.
+- Motion with GSAP (`lib/motion.ts`), respecting `prefers-reduced-motion`.
+- Design rules: [DESIGN.md](../DESIGN.md).

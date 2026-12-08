@@ -1,0 +1,19 @@
+name: Idea or feature request
+description: Suggest an improvement
+labels: ["idea"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the need first, then your idea for it.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Before suggesting a new source or platform, please check the rules in [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md): everything must be free for users and the owner, use official APIs only, and never expose keys in the browser.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

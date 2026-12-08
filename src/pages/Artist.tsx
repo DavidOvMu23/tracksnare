@@ -1,0 +1,477 @@
+/**
+ * Artist page: runs (or loads) the research for one artist and shows it: the 3D orbit of covers,
+ * counts per role, filters and tabs, the song list, the song sheet and the playlist wizard.
+ */
+import { Braces, Download, FileSpreadsheet, ListMusic, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PlaylistWizard from '../components/PlaylistWizard';
+import SongRow from '../components/SongRow';
+import SongSheet from '../components/SongSheet';
+import { Avatar } from '../components/Cover';
+import RecordProgress from '../components/RecordProgress';
+import { OrbitStage } from '../components/Stage';
+import { useCountUp, useSplitReveal } from '../lib/motion';
+import { coverForGroup, findAlbumCover, mb } from '../lib/sources';
+import { useArtistPreview } from '../lib/preview';
+import { albumKey } from '../lib/normalize';
+import { download, fileSlug, toCsv, toJson, toM3u } from '../lib/exporters';
+import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, VIEWS, type Filters } from '../lib/filters';
+import { listJoin, tx, useLang, useT, type Dict } from '../lib/i18n';
+import { getDepth, usePlatforms } from '../lib/prefs';
+import { PLATFORM_LABEL, SOURCE_LABEL, type Depth, type Song } from '../lib/types';
+import { RESULT_VERSION } from '../lib/research';
+import { useResearch } from '../lib/useResearch';
+
+
+export const viewLabel = (t: Dict, id: string) =>
+  ({ all: t.viewAll, main: t.viewMain, featured: t.viewFeatured, production: t.viewProduction, writing: t.viewWriting, more: t.viewMore })[id] ?? id;
+const viewHint = (t: Dict, id: string) =>
+  ({ all: t.hintAll, main: t.hintMain, featured: t.hintFeatured, production: t.hintProduction, writing: t.hintWriting, more: t.hintMore })[id] ?? '';
+
+function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
+  return (
+    <label className="toggle">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="sw" />
+      {children}
+    </label>
+  );
+}
+
+export default function Artist({ mbid }: { mbid: string }) {
+  const { result, progress, error, running, depth, start, retry, needsChoice } = useResearch(mbid);
+  // Level picker: before a new search, for "Search again" (fresh) and to update an old result.
+  const [picker, setPicker] = useState<'again' | 'update' | null>(null);
+  const [copiedTime, setCopiedTime] = useState(false);
+  const t = useT();
+  const lang = useLang();
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [open, setOpen] = useState<Song | null>(null);
+  const [wizard, setWizard] = useState(false);
+  const [menu, setMenu] = useState<'export' | 'filters' | null>(null);
+  const [allAliases, setAllAliases] = useState(false);
+  const set = (p: Partial<Filters>) => {
+    setFilters((f) => ({ ...f, ...p }));
+  };
+
+  // Only songs on the visitor's platforms (or on any platform if they chose none):
+  // the goal is building playlists there.
+  const mine = usePlatforms();
+  const all = result?.songs;
+  const checked = result?.checked;
+  const streaming = useMemo(() => (all ?? []).filter((s) => s.onStreaming), [all]);
+  const songs = useMemo(() => streaming.filter((s) => onMyPlatforms(s, mine, checked)), [streaming, mine, checked]);
+  const hidden = (all?.length ?? 0) - streaming.length;
+  const hiddenMine = streaming.length - songs.length;
+  const orJoin = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} ${lang === 'es' ? 'o' : 'or'} ${l[l.length - 1]}`);
+  const mineNames = orJoin(mine.map((p) => PLATFORM_LABEL[p]));
+  const visible = useMemo(() => applyFilters(songs, filters), [songs, filters]);
+  const counts = useMemo(() => countByView(songs, filters), [songs, filters]);
+  const a = result?.artist;
+
+  // Covers orbiting the artist in the 3D header: a quarter of the places for their studio
+  // albums, the rest one per album of the songs found (the orbit mixes them, src/lib/orbitMix.ts).
+  // Before the first search there is no result yet: the name and photo the suggestions showed
+  // fill the stage, and the level question waits until the photo is in place.
+  const { preview, ready: previewReady } = useArtistPreview(mbid, needsChoice && !result);
+  const name = a?.name ?? preview?.name;
+  const photo = a?.image ?? preview?.image;
+  const studio = useStudioAlbums(a?.mbid, a?.name);
+  const ownCovers = useMemo(() => studio.map((x) => x.url), [studio]);
+  const coverUrls = useMemo(() => otherCovers(songs, studio), [songs, studio]);
+  const title = useRef<HTMLHeadingElement>(null);
+  useSplitReveal(title, [name]);
+
+  useEffect(() => {
+    if (a) document.title = `${a.name} · Tracksnare`;
+    return () => void (document.title = `Tracksnare · ${t.tagline}`);
+  }, [a, t]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    setTimeout(() => document.addEventListener('click', close, { once: true }));
+    return () => document.removeEventListener('click', close);
+  }, [menu]);
+
+  const onOpen = useCallback((s: Song) => setOpen(s), []);
+  const stats = useMemo(() => ({
+    own: songs.filter((s) => s.roles.includes('main')).length,
+    feat: songs.filter((s) => s.roles.includes('featured') || s.roles.includes('vocals')).length,
+    prod: songs.filter((s) => s.roles.includes('production')).length,
+    writing: songs.filter((s) => s.roles.includes('writing')).length,
+  }), [songs]);
+
+  const exportAs = (fmt: 'csv' | 'json' | 'm3u') => {
+    if (!result) return;
+    const base = fileSlug(`${result.artist.name}-${viewLabel(t, filters.view)}`);
+    if (fmt === 'csv') download(`${base}.csv`, toCsv(visible), 'text/csv;charset=utf-8');
+    if (fmt === 'json') download(`${base}.json`, toJson(result, visible), 'application/json');
+    if (fmt === 'm3u') download(`${base}.m3u8`, toM3u(visible, result.artist.name), 'audio/x-mpegurl');
+  };
+
+  // Group rows by year when sorted by date.
+  let lastYear: number | undefined | null = null;
+  const byDate = filters.sort !== 'title';
+
+  return (
+    <>
+      <section className="stage-hero">
+        <OrbitStage photo={photo} own={ownCovers} covers={coverUrls} fallback={<Avatar name={name ?? '…'} src={photo} className="artist-photo" />} />
+        <div className="stage-copy wrap">
+          <h1 ref={title} key={name ?? ''}>{name ?? '…'}</h1>
+          {a && (
+            <div className="facts">
+              {[a.type === 'Group' ? t.group : t.artist, a.country, a.lifeSpan?.begin && t.since(a.lifeSpan.begin.slice(0, 4))].filter(Boolean).join(' · ')}
+            </div>
+          )}
+          {a && songs.length > 0 && (
+            <div className="stats">
+              {([
+                [songs.length, t.statsSongs, 'lead'],
+                [stats.own, t.statsOwn, ''],
+                [stats.feat, t.statsFeat, ''],
+                [stats.prod, t.statsProd, ''],
+                [stats.writing, t.statsWriting, ''],
+              ] as [number, string, string][]).map(([n, label, tone]) => <BigStat key={label} n={n} label={label} tone={tone} />)}
+            </div>
+          )}
+          {a && (() => {
+            // Its other names, and apart the groups it is in (being in a group is not another name).
+            const names = [...a.identities.filter((i) => i.kind === 'alias' || i.kind === 'person').map((i) => i.name), ...(a.aliases ?? [])]
+              .filter((n, i, all) => all.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i && n.toLowerCase() !== a.name.toLowerCase());
+            const groups = a.identities.filter((i) => i.kind === 'group').map((i) => i.name);
+            const line = (label: string, list: string[]) => {
+              const shown = allAliases ? list : list.slice(0, 4);
+              return (
+                <div className="names-line">
+                  <span className="k">{label}</span>{shown.join(', ')}
+                  {list.length > shown.length && <> {t.and} <button className="linkbtn" onClick={() => setAllAliases(true)}>{t.moreNames(list.length - shown.length)}</button></>}
+                </div>
+              );
+            };
+            return (
+              <>
+                {names.length > 0 && line(t.alsoAs, names)}
+                {groups.length > 0 && line(t.groupsLabel, groups)}
+              </>
+            );
+          })()}
+          <div className="hero-actions">
+            <button className="btn primary" disabled={!songs.length} onClick={() => setWizard(true)}><ListMusic size={18} /> {t.createPlaylist}</button>
+            <div className="rel">
+              <button className="btn" disabled={!songs.length} onClick={() => setMenu(menu === 'export' ? null : 'export')}><Download size={17} /> {t.download}</button>
+              {menu === 'export' && (
+                <div className="menu export" onClick={(e) => e.stopPropagation()}>
+                  {([
+                    ['csv', FileSpreadsheet, t.csvOpt, t.csvDesc],
+                    ['json', Braces, t.jsonOpt, t.jsonDesc],
+                    ['m3u', ListMusic, t.m3uOpt, t.m3uDesc],
+                  ] as const).map(([fmt, Icon, title, desc]) => (
+                    <button key={fmt} onClick={() => exportAs(fmt)}>
+                      <span className="opt-icon"><Icon size={18} /></span>
+                      <span><span className="opt-t">{title}</span><span className="opt-d" style={{ display: 'block' }}>{desc}</span></span>
+                    </button>
+                  ))}
+                  <div className="sep" />
+                  <div className="menu-note">{t.downloadsWhatYouSee(visible.length)}</div>
+                </div>
+              )}
+            </div>
+            {!running && result?.finishedAt && (
+              <button className="btn icon" title={t.searchAgain} aria-label={t.searchAgain} onClick={() => setPicker('again')}><RefreshCw size={17} /></button>
+            )}
+          </div>
+          {(running || result) && (
+            <div className="depth-row" title={depth === 'quick' ? t.depthQuickHint : t.depthDeepHint}>
+              <span className="depth-label">{t.depthLabel}</span>
+              <span className="depth-badge">{depth === 'quick' ? t.depthQuick : t.depthDeep}</span>
+              {!running && result?.timing && (
+                // Clicking copies the breakdown (time per step, requests, Apple steps) to share it.
+                <button
+                  className="took"
+                  onClick={() => {
+                    const tm = result.timing!;
+                    const data = {
+                      artist: result.artist.name,
+                      depth: result.depth ?? 'deep',
+                      version: result.version,
+                      total: duration(tm.totalMs),
+                      songs: { found: result.songs.length, streaming: streaming.length, apple: songs.length },
+                      steps: Object.fromEntries(tm.steps.map(([l, ms, found, apple]) => [l, found === undefined ? duration(ms) : { time: duration(ms), found, apple }])),
+                      requests: tm.requests,
+                      appleStats: result.appleStats,
+                      notes: result.notes,
+                    };
+                    navigator.clipboard.writeText(JSON.stringify(data, null, 2)).then(() => {
+                      setCopiedTime(true);
+                      setTimeout(() => setCopiedTime(false), 2000);
+                    });
+                  }}
+                >
+                  · {copiedTime ? t.copiedShort : t.tookTime(duration(result.timing.totalMs))}
+                </button>
+              )}
+            </div>
+          )}
+          <div className="mine-note">
+            {running && t.checkingPlatforms}
+            {!running && hiddenMine > 0 && t.hiddenNotOnYours(hiddenMine, mineNames)}
+          </div>
+        </div>
+      </section>
+
+    <main className="page wrap">
+
+      {!running && result && result.version < RESULT_VERSION && (
+        <div className="outdated">
+          <div>
+            <b>{t.outdatedTitle}</b>
+            <ul>
+              {Array.from({ length: RESULT_VERSION - result.version }, (_, i) => t.changes[result.version + 1 + i]).filter(Boolean).map((c) => <li key={c}>{c}</li>)}
+            </ul>
+          </div>
+          <button className="btn" onClick={() => setPicker('update')}><RefreshCw size={16} /> {t.updateSearch}</button>
+        </div>
+      )}
+
+      {error && (
+        <div className="error-box">
+          {tx(error, lang)} <button className="linkbtn" onClick={retry}>{t.retry}</button>
+        </div>
+      )}
+
+      {running && progress && (
+        <div className="progress-card" role="status">
+          <RecordProgress ratio={progress.ratio} found={progress.songs} confirmed={songs.length} photo={photo} />
+          <div className="text">
+            <div className="msg">{tx(progress.message, lang)}</div>
+            <div className="progress-stats">
+              <BigStat n={songs.length} label={t.progressConfirmed} tone="lead" />
+              <BigStat n={progress.songs} label={t.progressFound} tone="" />
+            </div>
+            <div className="sub">{progress.songs > 0 ? t.foundSoFar(songs.length, progress.songs) : t.searchingAll}</div>
+            <div className="bar"><div style={{ width: `${Math.max(4, progress.ratio * 100)}%` }} /></div>
+            <SearchClock message={progress.message} />
+            <div className="deep-note">{t.coversNote}</div>
+          </div>
+        </div>
+      )}
+
+      {songs.length > 0 && (
+        <section className="panel">
+          <nav className="tab-bar" aria-label={t.contributionType}>
+            {VIEWS.map((v) => (
+              <button key={v.id} className={`tab ${filters.view === v.id ? 'on' : ''}`} title={viewHint(t, v.id)} onClick={() => set({ view: v.id })}>
+                {viewLabel(t, v.id)} <span className="count">{counts[v.id]}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="toolbar">
+            <div className="search-wrap">
+              <div className="search compact">
+                <Search size={17} />
+                <input placeholder={t.searchInDisco} value={filters.query} onChange={(e) => set({ query: e.target.value })} aria-label={t.searchInDiscoLabel} />
+              </div>
+            </div>
+            <select className="select" value={filters.sort} onChange={(e) => set({ sort: e.target.value as Filters['sort'] })} aria-label={t.sortLabel}>
+              <option value="newest">{t.newest}</option>
+              <option value="oldest">{t.oldest}</option>
+              <option value="title">{t.titleAZ}</option>
+            </select>
+            <div className="rel">
+              <button className="btn icon" aria-label={t.moreFilters} onClick={() => setMenu(menu === 'filters' ? null : 'filters')}><SlidersHorizontal size={17} /></button>
+              {menu === 'filters' && (
+                <div className="menu" style={{ padding: 14, minWidth: 260 }} onClick={(e) => e.stopPropagation()}>
+                  <Toggle checked={filters.versions} onChange={(v) => set({ versions: v })}>{t.versionsToggle}</Toggle>
+                  <div className="field">{t.minConfidence}</div>
+                  <select className="select" style={{ width: '100%' }} value={filters.minConfidence} onChange={(e) => set({ minConfidence: e.target.value as Filters['minConfidence'] })}>
+                    <option value="low">{t.confAll}</option>
+                    <option value="medium">{t.confMedium}</option>
+                    <option value="high">{t.confHigh}</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="result-line">{t.resultCount(visible.length, filters.query)}{filters.view !== 'all' && <> · {viewHint(t, filters.view)}</>}</div>
+
+          <div className="songs">
+            {visible.map((s, i) => {
+              const sep = byDate && s.year !== lastYear;
+              lastYear = s.year;
+              return (
+                <div key={s.id}>
+                  {sep && <div className="year-sep">{s.year ?? t.noDate}</div>}
+                  <SongRow song={s} n={i + 1} onOpen={onOpen} />
+                </div>
+              );
+            })}
+            {visible.length === 0 && <div className="empty">{t.noMatches}</div>}
+          </div>
+
+          {result && (result.notes.length > 0 || hidden > 0) && !running && (
+            <div className="notes-block">
+              <b>{t.aboutResults}</b> {t.onlyDocumented(listJoin((result.sources ?? ['musicbrainz', 'deezer']).map((s) => SOURCE_LABEL[s]), lang))}
+              {hidden > 0 && <> {t.hiddenOffStreaming(hidden)}</>}
+              <ul>{result.notes.map((n) => <li key={n}>{tx(n, lang)}</li>)}</ul>
+            </div>
+          )}
+        </section>
+      )}
+
+      {!running && !error && result && songs.length === 0 && <div className="empty">{t.nothingFound}</div>}
+
+      {open && <SongSheet song={open} onClose={() => setOpen(null)} />}
+      {((needsChoice && previewReady) || picker) && (
+        <DepthPicker
+          mode={picker ?? 'new'}
+          current={result?.depth}
+          onPick={(d) => {
+            setPicker(null);
+            start(d, picker === 'again');
+          }}
+          // Closing before the first search goes back; otherwise what is there stays.
+          onClose={() => (picker ? setPicker(null) : (location.hash = '#/'))}
+        />
+      )}
+      {wizard && result && <PlaylistWizard songs={songs} artist={result.artist.name} mbid={result.artist.mbid} initialView={filters.view} onClose={() => setWizard(false)} />}
+    </main>
+    </>
+  );
+}
+
+function BigStat({ n, label, tone }: { n: number; label: string; tone: string }) {
+  const ref = useCountUp(n);
+  return (
+    <div className={`stat ${tone}`}>
+      <b ref={ref as React.RefObject<HTMLElement>}>{n}</b>
+      <span>{label}</span>
+    </div>
+  );
+}
+
+const mmss = (ms: number) => {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (x: number) => String(x).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+};
+
+/**
+ * Time spent, and an estimate for the current step only: from its own "x de y" counter and the
+ * pace it is going at. A total for the whole search would be a guess (later steps depend on
+ * what this one finds), so it is not shown.
+ */
+function SearchClock({ message }: { message: string }) {
+  const t = useT();
+  const [start] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [phase, setPhase] = useState<{ name: string; t0: number; done0: number } | null>(null);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const m = /(\d+) de (\d+)/.exec(message);
+  const name = message.replace(/\d+/g, '#');
+  useEffect(() => {
+    if (m && phase?.name !== name) setPhase({ name, t0: Date.now(), done0: Number(m[1]) });
+    if (!m && phase) setPhase(null);
+  }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
+  let left: string | null = null;
+  if (m && phase?.name === name) {
+    const done = Number(m[1]);
+    const total = Number(m[2]);
+    const spent = now - phase.t0;
+    const rate = (done - phase.done0) / spent;
+    if (spent > 8000 && done - phase.done0 >= 3 && rate > 0) {
+      const ms = (total - done) / rate;
+      left = ms < 20000 ? t.phaseLeftSoon : t.phaseLeft(t.minutes(Math.round(ms / 60000)));
+    }
+  }
+  return (
+    <div className="clock">
+      {t.elapsed(mmss(now - start))}
+      {left && ` · ${left}`}
+    </div>
+  );
+}
+
+function DepthPicker({ mode, current, onPick, onClose }: { mode: 'new' | 'again' | 'update'; current?: Depth; onPick: (d: Depth) => void; onClose: () => void }) {
+  const t = useT();
+  const last = current ?? getDepth();
+  return (
+    <>
+      <div className="overlay" onClick={onClose} />
+      <div className="modal depth-modal" role="dialog" aria-label={t.depthTitle}>
+        <button className="close" onClick={onClose} aria-label={t.close}><X size={18} /></button>
+        <h2>{t.depthTitle}</h2>
+        <p className="lead">{mode === 'again' ? t.depthLeadAgain : mode === 'update' ? t.depthLeadUpdate : t.depthLead}</p>
+        <div className="options two">
+          {(['quick', 'deep'] as const).map((d) => (
+            <button key={d} className={`option ${last === d ? 'on' : ''}`} onClick={() => onPick(d)} autoFocus={last === d}>
+              <div className="t">{d === 'quick' ? t.depthQuick : t.depthDeep}{d === 'deep' && <span className="tag">{t.depthMost}</span>}</div>
+              <div className="d">{d === 'quick' ? t.depthQuickHint : t.depthDeepHint}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+
+/** "18 min 32 s", "45 s", "1 h 05 min". */
+const duration = (ms: number) => {
+  const s = Math.round(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h) return `${h} h ${String(m).padStart(2, '0')} min`;
+  return m ? `${m} min ${s % 60} s` : `${s} s`;
+};
+
+/**
+ * The artist's studio albums, straight from MusicBrainz: release groups of type Album with no
+ * other type (no mixtape, compilation, live, remix, soundtrack or DJ mix), credited to them and
+ * already out, and on Deezer (title and artist must match), whose cover is used.
+ */
+function useStudioAlbums(mbid?: string, name?: string) {
+  const [albums, setAlbums] = useState<{ title: string; url: string }[]>([]);
+  useEffect(() => {
+    setAlbums([]);
+    if (!mbid || !name) return;
+    const ctrl = new AbortController();
+    const today = new Date().toISOString().slice(0, 10);
+    mb<any>(`release-group?artist=${mbid}&type=album&inc=artist-credits&limit=100`, ctrl.signal, 7 * 24 * 60 * 60 * 1000)
+      .then(async (d) => {
+        const groups = (d?.['release-groups'] ?? [])
+          .filter((g: any) => !(g['secondary-types'] ?? []).length && g['first-release-date'] && g['first-release-date'] <= today)
+          .filter((g: any) => (g['artist-credit'] ?? []).some((c: any) => c.artist?.id === mbid))
+          .sort((x: any, y: any) => y['first-release-date'].localeCompare(x['first-release-date']));
+        // Only albums that are on Deezer: MusicBrainz also lists a few unofficial ones as albums.
+        const list = await Promise.all(groups.map(async (g: any) => ({ title: g.title as string, url: await findAlbumCover(name, g.title) })));
+        if (!ctrl.signal.aborted) setAlbums(list.filter((x): x is { title: string; url: string } => !!x.url));
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [mbid, name]);
+  return albums;
+}
+
+/** Covers for the rest of the orbit: one per album of the songs found, newest first. */
+export function otherCovers(songs: Song[], studio: { title: string; url: string }[]): string[] {
+  const studioTitles = new Set(studio.map((a) => albumKey(a.title)));
+  const seen = new Set<string>(studio.map((a) => a.url));
+  const out: string[] = [];
+  for (const s of [...songs].sort((x, y) => (y.year ?? 0) - (x.year ?? 0))) {
+    const url = s.coverUrl ?? coverForGroup(s.album?.groupId);
+    if (!url || (s.album && studioTitles.has(albumKey(s.album.title)))) continue;
+    const k = s.album?.groupId ?? s.album?.title?.toLowerCase() ?? url;
+    if (seen.has(k) || seen.has(url)) continue;
+    seen.add(k);
+    seen.add(url);
+    out.push(url);
+  }
+  return out;
+}

@@ -1,0 +1,202 @@
+/**
+ * Everything that leaves the app as a file: the song list as CSV/JSON/M3U, and the playlist
+ * file in Soundiiz's own CSV format (title, artist, album, ISRC, Apple Music track…) used to
+ * create the playlist on Apple Music. Also the playlist order (`sortSongs`) and splitting into
+ * parts of 200 songs (Soundiiz's free limit).
+ */
+import { formatDuration, key } from './normalize';
+import { dict, getLang, tx, type Lang } from './i18n';
+import { SOURCE_LABEL, type ResearchResult, type Song } from './types';
+
+const CONF = { es: { high: 'Alta', medium: 'Media', low: 'Baja' }, en: { high: 'High', medium: 'Medium', low: 'Low' } } as const;
+const HEAD = {
+  es: ['Título', 'Versión', 'Artistas', 'Featuring', 'Álbum', 'Fecha', 'Duración', 'Rol', 'Detalle', 'Como (alias)', 'Confianza', 'Fuentes', 'Evidencias', 'En streaming', 'ISRC', 'Deezer', 'MusicBrainz'],
+  en: ['Title', 'Version', 'Artists', 'Featuring', 'Album', 'Date', 'Length', 'Role', 'Detail', 'As (alias)', 'Confidence', 'Sources', 'Evidence', 'On streaming', 'ISRC', 'Deezer', 'MusicBrainz'],
+};
+/** MusicBrainz recording ids only (others come from Discogs or Genius). */
+const mbIds = (s: Song) => s.recordingIds.filter((id) => !id.includes(':'));
+
+function cell(v: string | number | undefined) {
+  const s = String(v ?? '');
+  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function csv(rows: (string | number | undefined)[][], bom = true) {
+  return (bom ? '\uFEFF' : '') + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+/** Full data: one row per song × role, with sources and confidence. */
+export function toCsv(songs: Song[], lang: Lang = getLang()): string {
+  const t = dict(lang);
+  const rows: (string | number | undefined)[][] = [HEAD[lang]];
+  for (const s of songs) {
+    for (const c of s.credits) {
+      rows.push([
+        s.title, s.version ? tx(s.version, lang) : 'Original', s.mainArtists.join(', '), s.featuredArtists.join(', '), s.album?.title, s.date, formatDuration(s.durationMs),
+        t.role[c.role], tx(c.label, lang), [...new Set(c.evidence.map((e) => e.as).filter(Boolean))].join(', '), CONF[lang][c.confidence],
+        [...new Set(c.evidence.map((e) => SOURCE_LABEL[e.source]))].join(', '),
+        c.evidence.map((e) => `${tx(e.detail, lang)}${e.url ? ` <${e.url}>` : ''}`).join(' | '),
+        s.onStreaming ? (lang === 'es' ? 'sí' : 'yes') : 'no', s.isrcs.join(' '), s.deezer?.url, mbIds(s).map((id) => `https://musicbrainz.org/recording/${id}`).join(' '),
+      ]);
+    }
+  }
+  return csv(rows);
+}
+
+export function toJson(result: ResearchResult, songs: Song[]): string {
+  return JSON.stringify({ exportedAt: new Date().toISOString(), artist: result.artist, notes: result.notes, songs }, null, 2);
+}
+
+export function toM3u(songs: Song[], name: string): string {
+  const out = ['#EXTM3U', `#PLAYLIST:${name}`];
+  for (const s of songs) {
+    out.push(`#EXTINF:${s.durationMs ? Math.round(s.durationMs / 1000) : -1},${s.mainArtists.join(', ')} - ${s.title}`);
+    const link = s.deezer?.url ?? s.trackLinks?.spotify ?? (mbIds(s)[0] ? `https://musicbrainz.org/recording/${mbIds(s)[0]}` : undefined);
+    if (link) out.push(link);
+    else out.pop();
+  }
+  return out.join('\n') + '\n';
+}
+
+// ---------- Playlist hand-off (Soundiiz / TuneMyMusic) ----------
+
+export interface PlaylistRow {
+  title: string;
+  artist: string;
+  album: string;
+  isrc: string;
+  durationMs?: number;
+  /** The exact Apple Music track: in Soundiiz's own file format it says which track it is. */
+  appleUrl?: string;
+}
+
+/** Order of a playlist: a field and a direction (random ignores the direction and uses the seed).
+ *  Songs missing the field (no date, no album, no duration) always go last. Ties: date, then title. */
+export type OrderBy = 'date' | 'title' | 'album' | 'artist' | 'duration' | 'random';
+export interface PlaylistOrder { by: OrderBy; desc: boolean; seed?: number }
+export const DEFAULT_ORDER: PlaylistOrder = { by: 'date', desc: false };
+
+const cmpText = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+const artistOf = (s: Song) => (s.mainArtists.length ? s.mainArtists : [s.artistCredit]).join(', ');
+/** Small deterministic hash so a shuffle stays the same until the user asks for another one. */
+const mix = (str: string, seed: number) => {
+  let h = seed ^ 0x9e3779b9;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 0x5bd1e995) ^ (h >>> 15);
+  return h >>> 0;
+};
+
+export function sortSongs(songs: Song[], order: PlaylistOrder = DEFAULT_ORDER): Song[] {
+  const { by, desc, seed = 1 } = order;
+  const field = (s: Song): string | number | undefined =>
+    by === 'date' ? s.date : by === 'title' ? s.title : by === 'album' ? s.album?.title : by === 'artist' ? artistOf(s) : by === 'duration' ? s.durationMs : undefined;
+  // Ties (same date: a whole record, or several released the same day): each record together,
+  // in its own track order (Extremoduro's 2004 reissues went in alphabetical order, records mixed).
+  const albumOf = (s: Song) => s.apple?.album ?? s.album?.title ?? '';
+  const ties = (a: Song, b: Song) =>
+    (by === 'album' && cmpText(a.album?.title ?? '', b.album?.title ?? '')) ||
+    (!a.date || !b.date ? (a.date ? 0 : 1) - (b.date ? 0 : 1) : a.date.localeCompare(b.date)) ||
+    cmpText(albumOf(a), albumOf(b)) ||
+    (a.trackPos ?? 1e9) - (b.trackPos ?? 1e9) ||
+    cmpText(a.title, b.title);
+  if (by === 'random') {
+    const r = new Map(songs.map((s) => [s, mix(s.id ?? s.title, seed)]));
+    return [...songs].sort((a, b) => r.get(a)! - r.get(b)! || cmpText(a.title, b.title));
+  }
+  return [...songs].sort((a, b) => {
+    const x = field(a), y = field(b);
+    if (x === undefined || x === '' || y === undefined || y === '') return (x === undefined || x === '' ? 1 : 0) - (y === undefined || y === '' ? 1 : 0) || ties(a, b);
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : cmpText(String(x), String(y));
+    return (desc ? -c : c) || ties(a, b);
+  });
+}
+
+/** One row per distinct title + artist (versions keep their own title), in the chosen order. */
+/**
+ * The ISRC the playlist file carries: it is how Soundiiz picks the exact recording. Always the
+ * original's (decision of the owner, December 2026: the version with explicit lyrics, never the
+ * clean one when both exist). When Apple Music only has the clean copy, none: the original's
+ * would find nothing and Soundiiz drops the song (CHASE B's "Ring Ring"); by the name it takes
+ * the clean copy, the only one there is.
+ */
+function isrcFor(s: Song, appleCleanOnly: boolean): string {
+  if (appleCleanOnly) return '';
+  return s.originalIsrc ?? s.isrcs[0] ?? '';
+}
+
+/**
+ * Rows of the playlist file. With `tags` (Apple Music's own spelling of each song, see
+ * `appleTags`), name, artist and album are written as Apple Music has them, so the importing
+ * service finds that exact track.
+ */
+export function playlistRows(
+  songs: Song[],
+  order: PlaylistOrder = DEFAULT_ORDER,
+  tags?: Map<string, { url?: string; title: string; artist: string; album: string; explicitness?: string; unplayable?: boolean; isrc?: string; durationMs?: number }>,
+): PlaylistRow[] {
+  const seen = new Set<string>();
+  const rows: PlaylistRow[] = [];
+  const sorted = sortSongs(songs, order);
+  for (const s of sorted) {
+    const tag = tags?.get(s.id);
+    // Only sold on the iTunes Store, not on Apple Music: no playlist can have it.
+    if (tag?.unplayable) continue;
+    const artist = tag?.artist ?? artistOf(s);
+    const title = tag?.title ?? s.title;
+    const k = s.apple?.url ?? `${key(title)}|${key(artist)}`;
+    if (seen.has(k) || seen.has(`${key(title)}|${key(artist)}`)) continue;
+    seen.add(k);
+    seen.add(`${key(title)}|${key(artist)}`);
+    rows.push({ title, artist, album: tag?.album ?? s.album?.title ?? '', isrc: tag?.isrc ?? isrcFor(s, tag?.explicitness === 'cleaned'), durationMs: tag?.durationMs ?? s.deezer?.durationMs ?? s.durationMs, appleUrl: tag?.url ?? s.apple?.url });
+  }
+  return rows;
+}
+
+export function splitParts<T>(rows: T[], size: number): T[][] {
+  const parts: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) parts.push(rows.slice(i, i + size));
+  return parts.length ? parts : [[]];
+}
+
+export const partTitle = (name: string, i: number, n: number) => (n > 1 ? `${name} (${i + 1}/${n})` : name);
+
+/** CSV with the column names used by TuneMyMusic exports, which Soundiiz also reads. */
+/**
+ * Soundiiz's own file format (the columns of its exports). With it Soundiiz uses the ISRC to pick
+ * the exact recording: tested in December 2026 with 11 songs whose clean copy Apple Music's
+ * search shows first, 10 came in as the original (the old format, with an "ISRC" column, got the
+ * clean copy). The playlist's name comes from the file name. Only the columns that worked are
+ * filled.
+ */
+export function playlistCsv(rows: PlaylistRow[], _name?: string): string {
+  return csv(
+    [
+      ['title', 'artist', 'album', 'isrc', 'platform', 'trackId', 'duration', 'addedDate', 'addedBy', 'url'],
+      ...rows.map((r) => {
+        // The Apple Music track itself (platform, its id and link), as Soundiiz writes the
+        // platform's track in its own exports: one more way to find the exact track.
+        const id = r.appleUrl?.match(/[?&]i=(\d+)/)?.[1];
+        return [r.title, r.artist, r.album, r.isrc, id ? 'applemusic' : '', id ?? '', r.durationMs ? `${Math.round(r.durationMs / 1000)}s` : '', '', '', id ? r.appleUrl!.replace(/[?&]uo=\d+/, '') : ''];
+      }),
+    ],
+    false,
+  );
+}
+
+export function playlistText(rows: PlaylistRow[]): string {
+  return rows.map((r) => `${r.artist} - ${r.title}`).join('\n') + '\n';
+}
+
+export function download(filename: string, content: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export function fileSlug(s: string) {
+  return s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'playlist';
+}

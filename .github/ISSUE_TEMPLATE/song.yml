@@ -1,0 +1,56 @@
+name: Missing or wrong song
+description: A song is missing, should not be there, or has wrong data (date, version, artist, link…)
+labels: ["songs"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! These reports are the most useful thing you can send: each one usually reveals a rule that fixes many artists at once.
+        ¿Prefieres escribir en español? Adelante.
+  - type: input
+    id: artist
+    attributes:
+      label: Artist you searched
+      placeholder: e.g. Travis Scott
+    validations:
+      required: true
+  - type: input
+    id: song
+    attributes:
+      label: Song
+      placeholder: e.g. "durag activity" (Baby Keem & Travis Scott)
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong?
+      options:
+        - The song is missing
+        - The song is listed but the artist is not on it
+        - Wrong date / wrong place in the playlist
+        - Wrong version (clean instead of explicit, remix, live…)
+        - The Apple Music link does not open the song
+        - Soundiiz does not find it when importing the playlist
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: Links that prove it
+      description: The song on Apple Music, MusicBrainz, Genius, Deezer… They help find which source is missing the data.
+      placeholder: https://music.apple.com/…
+  - type: dropdown
+    id: depth
+    attributes:
+      label: Search level
+      options:
+        - Deep
+        - Quick
+        - I don't know
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Screenshots are welcome.
