@@ -41,7 +41,7 @@ export function usePlatforms(): Platform[] {
   );
 }
 
-/** Search level for new searches (deep unless the owner picks quick). */
+/** Search level for new searches (deep unless the user picks quick). */
 const DEPTH_KEY = 'uad.depth';
 export const getDepth = (): Depth => (localStorage.getItem(DEPTH_KEY) === 'quick' ? 'quick' : 'deep');
 export const setDepth = (d: Depth) => localStorage.setItem(DEPTH_KEY, d);

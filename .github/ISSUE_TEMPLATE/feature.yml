@@ -12,7 +12,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before suggesting a new source or platform, please check the rules in [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md): everything must be free for users and the owner, use official APIs only, and never expose keys in the browser.
+        Before suggesting a new source or platform, please check the rules in [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md): everything must be free for users and maintainers, use official APIs only, and never expose keys in the browser.
   - type: textarea
     id: alternatives
     attributes:

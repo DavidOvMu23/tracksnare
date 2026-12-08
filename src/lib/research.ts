@@ -31,7 +31,7 @@ import type { ArtistInfo, Depth, Identity, Platform, PlatformLinks, Progress, Re
 export const RESULT_VERSION = 30;
 
 // Two levels. Quick: caps that keep a big artist within a few minutes. Deep: no caps at all
-// plus a song-by-song Apple Music pass (the owner prefers results to speed, December 2026).
+// plus a song-by-song Apple Music pass (results come before speed, December 2026).
 const QUICK = {
   MAX_IDENTITIES: 20,
   MAX_RELEASE_PAGES_PER_IDENTITY: 80,

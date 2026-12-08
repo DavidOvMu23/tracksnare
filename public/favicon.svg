@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#c8ff3d"/><circle cx="16" cy="16" r="10" fill="none" stroke="#0c1002" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="46 17" transform="rotate(-60 16 16)"/><rect x="10.1" y="12.5" width="2.8" height="7" rx="1.4" fill="#0c1002"/><rect x="14.6" y="9" width="2.8" height="14" rx="1.4" fill="#0c1002"/><rect x="19.1" y="11" width="2.8" height="10" rx="1.4" fill="#0c1002"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect id="tile" width="512" height="512" rx="112" fill="#0b0b0d"/>
+  <g id="icon" transform="translate(256 256) scale(0.84) translate(-256 -256)">
+    <g id="jaws" fill="#f4f4f0">
+      <path id="jaw-top" d="M472 40L472 160L256 160A96 96 0 0 0 181.1 316L40 282L40 256A216 216 0 0 1 256 40Z"/>
+      <path id="jaw-bottom" d="M40 472L40 352L256 352A96 96 0 0 0 330.9 196L472 230L472 256A216 216 0 0 1 256 472Z"/>
+    </g>
+    <g id="record">
+      <circle cx="256" cy="256" r="76" fill="#c8ff3d"/>
+    </g>
+  </g>
+</svg>

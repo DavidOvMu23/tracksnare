@@ -6,7 +6,10 @@ dist
 !.env.example
 .wrangler
 
-# Local tooling for AI assistants (third-party skills and their working files)
+# Local tooling and private notes (not part of the project)
+CLAUDE.md
+PRODUCT.md
+DESIGN.md
 .claude/skills/
 .claude/settings.local.json
 .impeccable/

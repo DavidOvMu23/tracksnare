@@ -113,7 +113,7 @@ export function sortSongs(songs: Song[], order: PlaylistOrder = DEFAULT_ORDER): 
 /** One row per distinct title + artist (versions keep their own title), in the chosen order. */
 /**
  * The ISRC the playlist file carries: it is how Soundiiz picks the exact recording. Always the
- * original's (decision of the owner, December 2026: the version with explicit lyrics, never the
+ * original's (project decision, December 2026: the version with explicit lyrics, never the
  * clean one when both exist). When Apple Music only has the clean copy, none: the original's
  * would find nothing and Soundiiz drops the song (CHASE B's "Ring Ring"); by the name it takes
  * the clean copy, the only one there is.

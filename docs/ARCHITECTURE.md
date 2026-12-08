@@ -113,4 +113,3 @@ UI texts live in `es` and `en` dictionaries with the same keys. The engine write
 - React 19 + Vite + TypeScript.
 - 3D scenes with three.js, loaded separately (`components/Stage.tsx`, `three/`): a wave of light points on the home page, and the artist's photo with their covers orbiting on the artist page.
 - Motion with GSAP (`lib/motion.ts`), respecting `prefers-reduced-motion`.
-- Design rules: [DESIGN.md](../DESIGN.md).

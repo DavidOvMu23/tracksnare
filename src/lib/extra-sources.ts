@@ -16,7 +16,7 @@ export interface ApiStatus {
 
 let statusPromise: Promise<ApiStatus> | undefined;
 /**
- * Discogs is switched off (owner's decision, December 2026): it is by far the slowest source
+ * Discogs is switched off (project decision, December 2026): it is by far the slowest source
  * (60 requests/minute, one per release) and adds mainly behind-the-scenes credits. Set to true
  * to use it again; its token stays on the server.
  */

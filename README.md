@@ -1,6 +1,6 @@
-# Tracksnare
+<p align="center"><img src="docs/assets/logo.svg" alt="Tracksnare" width="420"></p>
 
-**Every song an artist is on, turned into a playlist.**
+<p align="center"><b>Every song an artist is on, turned into a playlist.</b><br><a href="https://tracksnare.dev-id.dev">tracksnare.dev-id.dev</a></p>
 
 ![Tracksnare home page](docs/assets/banner.jpg)
 

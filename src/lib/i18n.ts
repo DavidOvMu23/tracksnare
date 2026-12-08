@@ -11,7 +11,7 @@ import type { Confidence, Platform, Role } from './types';
 
 export type Lang = 'es' | 'en';
 
-// English by default for everyone (owner's decision, December 2026); the ES/EN switch is remembered.
+// English by default for everyone (project decision, December 2026); the ES/EN switch is remembered.
 // New key so choices saved under the old browser-language default don't keep Spanish.
 const KEY = 'uad.lang2';
 const listeners = new Set<() => void>();

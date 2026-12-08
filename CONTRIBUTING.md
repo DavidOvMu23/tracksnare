@@ -29,9 +29,9 @@ bun run build
 
 ## Rules
 
-These rules come from the project owner and are not up for negotiation. A pull request that breaks one will not be merged.
+These rules are the core of the project and are not up for negotiation. A pull request that breaks one will not be merged.
 
-1. **Zero cost.** Nothing that the owner or the users have to pay for: no paid APIs (Apple MusicKit, Spotify Premium apps…), no paid servers, no paid plans of transfer services.
+1. **Zero cost.** Nothing that the maintainers or the users have to pay for: no paid APIs (Apple MusicKit, Spotify Premium apps…), no paid servers, no paid plans of transfer services.
 2. **No scraping against terms of use.** Only official, public APIs, within their rate limits. Each source has its own queue in `src/lib/http.ts`. Keep its pace: Genius blocked our token for ~50 minutes when we went faster.
 3. **Never expose keys in the frontend.** Tokens live in `.env` (locally) or Cloudflare secrets (production). They are only used by `server/proxy.ts`. Nothing secret may reach the browser bundle.
 4. **Do not invent collaborations.** A song is only listed for an artist when a source credits them. Being a band member is not proof of being on a song. Never claim a discography is complete.
@@ -45,7 +45,7 @@ These rules come from the project owner and are not up for negotiation. A pull r
 - **Comments in English.** Explain *why*, with the real case that motivated a rule when there is one.
 - **UI texts go through `src/lib/i18n.ts`,** in both `es` and `en`, with the same keys. Engine messages are generated in Spanish and translated for display by `tx()`. If you add a new engine message, add its translation to `EXACT` or `PATTERNS`. A test checks that the two dictionaries stay in sync.
 - **Changing the saved result format?** Bump `RESULT_VERSION` in `src/lib/research.ts`. Prefer fixes that also work on saved results (at open or export time), so users do not have to redo hour-long searches.
-- **Design:** the "Órbita" design language is described in [DESIGN.md](DESIGN.md). Black background, Inter Tight, the acid green accent (`#c8ff3d`) only for the main action or the selected item, and respect for `prefers-reduced-motion`.
+- **Design:** the "Órbita" design language: black background, Inter Tight, the acid green accent (`#c8ff3d`) only for the main action or the selected item, and respect for `prefers-reduced-motion`.
 - **Tests** live in `test/` (Vitest). Add one for every rule you add or change: merging, matching, dates, export columns…
 
 ## Being kind to the APIs while developing
@@ -64,10 +64,6 @@ The public APIs are shared by everyone. Please:
 4. Screenshots or a short video help for UI changes.
 
 By sending a pull request you agree that your contribution is released under the project's [MIT license](LICENSE).
-
-## Notes for AI coding assistants
-
-[CLAUDE.md](CLAUDE.md) holds the project's running notes for AI coding assistants (in Spanish): every rule and the real case behind it. [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) describe the product and the visual language. Keep them up to date when a rule changes.
 
 ## Questions
 
