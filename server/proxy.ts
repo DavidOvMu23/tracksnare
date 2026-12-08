@@ -11,7 +11,7 @@ export interface ProxyEnv {
   LASTFM_KEY?: string;
 }
 
-const UA = 'Tracksnare/1.0 (+https://github.com/DavidOvMu23/ultimate-artist-discography)';
+const UA = 'Tracksnare/1.0 (+https://github.com/DavidOvMu23/tracksnare)';
 
 const json = (body: unknown, status = 200, maxAge = 0) =>
   new Response(JSON.stringify(body), {

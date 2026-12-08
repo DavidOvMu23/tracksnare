@@ -67,8 +67,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the details.
 Requirements: [Node.js](https://nodejs.org) 20+ or [Bun](https://bun.sh) (the repository has a `bun.lock`).
 
 ```bash
-git clone https://github.com/DavidOvMu23/ultimate-artist-discography.git
-cd ultimate-artist-discography
+git clone https://github.com/DavidOvMu23/tracksnare.git
+cd tracksnare
 bun install          # or: npm install
 cp .env.example .env # optional: add your free Genius / Last.fm keys
 bun run dev          # or: npm run dev → http://127.0.0.1:5173
