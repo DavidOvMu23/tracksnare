@@ -12,7 +12,6 @@ import type { PlatformLinks, Release, Role } from './types';
 export interface ApiStatus {
   genius: boolean;
   discogs: boolean;
-  lastfm?: boolean;
 }
 
 let statusPromise: Promise<ApiStatus> | undefined;

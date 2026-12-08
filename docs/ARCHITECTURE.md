@@ -11,8 +11,8 @@ Browser (visitor)                                         Cloudflare Pages
 │        │                                     │          │                      │
 │ useResearch ─► research.ts ─► merge.ts       │  /api/*  │ functions/api        │
 │                    │                         │ ───────► │   server/proxy.ts    │
-│ http.ts: one queue per source + IndexedDB    │          │   (Genius, Discogs,  │
-│ cache (7 days)                               │          │    Last.fm tokens)   │
+│ http.ts: one queue per source + IndexedDB    │          │   (Genius, Discogs   │
+│ cache (7 days)                               │          │    tokens)           │
 └────┬──────────────┬──────────────┬───────────┘          └──────────────────────┘
      ▼              ▼              ▼
  MusicBrainz      Deezer      iTunes Search

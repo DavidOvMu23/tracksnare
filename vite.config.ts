@@ -10,7 +10,7 @@ function apiProxy(env: Record<string, string>): Plugin {
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith('/api/')) return next();
         try {
-          const r = await handleApi(new URL(req.url, 'http://localhost'), { GENIUS_TOKEN: env.GENIUS_TOKEN, DISCOGS_TOKEN: env.DISCOGS_TOKEN, LASTFM_KEY: env.LASTFM_KEY });
+          const r = await handleApi(new URL(req.url, 'http://localhost'), { GENIUS_TOKEN: env.GENIUS_TOKEN, DISCOGS_TOKEN: env.DISCOGS_TOKEN });
           res.statusCode = r.status;
           r.headers.forEach((v, k) => res.setHeader(k, v));
           res.end(await r.text());

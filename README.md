@@ -50,7 +50,6 @@ artist ──► identity (aliases, real name, bands)                MusicBrainz
 | [Deezer API](https://developers.deezer.com/api) | Confirming songs and performers, ISRCs, covers, previews | No |
 | [iTunes Search API](https://performance-partners.apple.com/search-api) | Finding the exact Apple Music track and its official names | No |
 | [Genius API](https://docs.genius.com) | Extra credits and featurings | Yes (free) |
-| [Last.fm API](https://www.last.fm/api) | "Most played this week" strip on the home page | Yes (free, optional) |
 | [Discogs API](https://www.discogs.com/developers) | Production and writing credits (**off by default**: slow) | Yes (free) |
 
 Every request goes through a per-source queue that keeps to that source's rate limit. Answers are cached in IndexedDB for 7 days, so an interrupted search resumes quickly.
@@ -70,7 +69,7 @@ Requirements: [Node.js](https://nodejs.org) 20+ or [Bun](https://bun.sh) (the re
 git clone https://github.com/DavidOvMu23/tracksnare.git
 cd tracksnare
 bun install          # or: npm install
-cp .env.example .env # optional: add your free Genius / Last.fm keys
+cp .env.example .env # optional: add your free Genius / Discogs keys
 bun run dev          # or: npm run dev → http://127.0.0.1:5173
 ```
 
@@ -83,7 +82,6 @@ All of them are optional and **server-side only**. They are read by the proxy (`
 | Variable | What it enables | Where to get it |
 |---|---|---|
 | `GENIUS_TOKEN` | Credits and featurings from Genius | [genius.com/api-clients](https://genius.com/api-clients) → New API Client → Generate Access Token |
-| `LASTFM_KEY` | The home page strip of this week's most played artists | [last.fm/api/account/create](https://www.last.fm/api/account/create) |
 | `DISCOGS_TOKEN` | Discogs credits (also set `DISCOGS_ENABLED` in `src/lib/extra-sources.ts`) | [discogs.com/settings/developers](https://www.discogs.com/settings/developers) |
 
 ### Scripts
@@ -143,8 +141,8 @@ Contributions are welcome: bug reports, missing songs (with the artist and song)
 
 ## Credits
 
-- Data: [MusicBrainz](https://musicbrainz.org) (CC0 core data), [Deezer](https://www.deezer.com), [Apple Music / iTunes Search API](https://www.apple.com/apple-music/), [Genius](https://genius.com), [Last.fm](https://www.last.fm), [Discogs](https://www.discogs.com).
+- Data: [MusicBrainz](https://musicbrainz.org) (CC0 core data), [Deezer](https://www.deezer.com), [Apple Music / iTunes Search API](https://www.apple.com/apple-music/), [Genius](https://genius.com), [Discogs](https://www.discogs.com).
 - Platform logos: [Simple Icons](https://simpleicons.org) and [selfh.st/icons](https://selfh.st/icons) (Amazon Music, CC BY 4.0).
 - Built with React, Vite, TypeScript, three.js and GSAP.
 
-Tracksnare is not affiliated with Apple, Deezer, Genius, MusicBrainz, Last.fm, Discogs or Soundiiz.
+Tracksnare is not affiliated with Apple, Deezer, Genius, MusicBrainz, Discogs or Soundiiz.

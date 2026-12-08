@@ -18,7 +18,7 @@ To find songs, your browser asks these services directly. Each one receives your
 - [Apple / iTunes Search](https://www.apple.com) ([privacy](https://www.apple.com/legal/privacy/))
 - [Cover Art Archive](https://coverartarchive.org)
 
-Requests to **Genius**, **Discogs** and **Last.fm** go through Tracksnare's own small proxy, which adds the private API keys. The proxy keeps no logs of its own and only caches the public answers (song and artist data) to share them between visitors. It runs on [Cloudflare](https://www.cloudflare.com/privacypolicy/).
+Requests to **Genius** and **Discogs** go through Tracksnare's own small proxy, which adds the private API keys. The proxy keeps no logs of its own and only caches the public answers (song and artist data) to share them between visitors. It runs on [Cloudflare](https://www.cloudflare.com/privacypolicy/).
 
 ## Playlists
 

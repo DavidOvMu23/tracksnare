@@ -1,5 +1,5 @@
 /**
- * Tiny server-side proxy for the sources that need a private token (Genius, Discogs, Last.fm).
+ * Tiny server-side proxy for the sources that need a private token (Genius, Discogs).
  * The tokens live only on the server (.env locally, Cloudflare secrets in production):
  * the browser calls /api/genius/... or /api/discogs/... and never sees them.
  * Only read-only GET paths that the app needs are allowed.
@@ -8,7 +8,6 @@
 export interface ProxyEnv {
   GENIUS_TOKEN?: string;
   DISCOGS_TOKEN?: string;
-  LASTFM_KEY?: string;
 }
 
 const UA = 'Tracksnare/1.0 (+https://github.com/DavidOvMu23/tracksnare)';
@@ -26,19 +25,7 @@ const ALLOWED = {
 
 export async function handleApi(url: URL, env: ProxyEnv): Promise<Response> {
   const path = url.pathname.replace(/^\/api\/?/, '');
-  if (path === 'status') return json({ genius: !!env.GENIUS_TOKEN, discogs: !!env.DISCOGS_TOKEN, lastfm: !!env.LASTFM_KEY });
-
-  // The world's most listened artists this week (Last.fm global chart), names only.
-  if (path === 'lastfm/top-artists') {
-    if (!env.LASTFM_KEY) return json({ error: 'lastfm not configured' }, 503);
-    const u = new URL('https://ws.audioscrobbler.com/2.0/');
-    u.search = new URLSearchParams({ method: 'chart.gettopartists', api_key: env.LASTFM_KEY, format: 'json', limit: '30' }).toString();
-    const res = await fetch(u, { headers: { 'user-agent': UA, accept: 'application/json' } });
-    if (!res.ok) return json({ error: `lastfm ${res.status}` }, 502);
-    const data = (await res.json()) as { artists?: { artist?: { name: string }[] } };
-    const names = (data.artists?.artist ?? []).map((a) => a.name).filter(Boolean);
-    return json({ artists: names }, 200, 6 * 60 * 60);
-  }
+  if (path === 'status') return json({ genius: !!env.GENIUS_TOKEN, discogs: !!env.DISCOGS_TOKEN });
 
   const [source, ...rest] = path.split('/');
   const sub = rest.join('/');

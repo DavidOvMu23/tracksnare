@@ -1,6 +1,6 @@
 /**
  * Home page: the 3D sound-wave landscape, the artist search, this week's most-played artists
- * (Last.fm, or Deezer's chart without a key) and the visitor's recent artists.
+ * (from Deezer's chart) and the visitor's recent artists.
  */
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -27,30 +27,12 @@ export default function Home() {
   useSplitReveal(title, [t.heroTitle]);
   useScrollReveal(scope, [recent.length]);
   const [example, setExample] = useState<{ q: string; at: number }>();
-  // The strip: the world's 30 most listened artists this week (Last.fm global chart, through our
-  // server, when its free key is set), with photos from Deezer (exact name only). Without it, the
-  // artists of Deezer's "Top Worldwide" songs. If nothing loads, the fixed examples.
+  // The strip: the artists of Deezer's "Top Worldwide" songs. If nothing loads, the fixed examples.
   const [top, setTop] = useState<{ name: string; image?: string }[]>(EXAMPLES.map((name) => ({ name })));
-  const [topFrom, setTopFrom] = useState<'lastfm' | 'deezer' | null>(null);
+  const [topFrom, setTopFrom] = useState(false);
   useEffect(() => {
     let live = true;
-    const photo = (name: string) =>
-      dz<{ data?: { name: string; picture_medium?: string }[] }>(`search/artist?q=${encodeURIComponent(name)}&limit=5`)
-        .then((r) => r?.data?.find((a) => a.name.toLowerCase() === name.toLowerCase() && a.picture_medium && !a.picture_medium.includes('/artist//'))?.picture_medium)
-        .catch(() => undefined);
     (async () => {
-      const status = await apiStatus();
-      if (status.lastfm) {
-        const r = await fetch('/api/lastfm/top-artists').then((x) => (x.ok ? x.json() : null)).catch(() => null);
-        const names: string[] = r?.artists ?? [];
-        if (names.length >= 5) {
-          if (!live) return;
-          setTop(names.map((name) => ({ name })));
-          setTopFrom('lastfm');
-          names.forEach((name) => photo(name).then((image) => live && image && setTop((l) => l.map((a) => (a.name === name ? { ...a, image } : a)))));
-          return;
-        }
-      }
       const r = await dz<{ data?: { artist?: { id: number; name: string; picture_medium?: string } }[] }>('playlist/3155776842/tracks?limit=100', undefined, 24 * 60 * 60 * 1000).catch(() => null);
       const seen = new Set<number>();
       const list: { name: string; image?: string }[] = [];
@@ -62,7 +44,7 @@ export default function Home() {
       }
       if (live && list.length >= 5) {
         setTop(list.slice(0, 30));
-        setTopFrom('deezer');
+        setTopFrom(true);
       }
     })();
     return () => void (live = false);
@@ -167,7 +149,7 @@ export default function Home() {
         <div style={{ marginTop: 8 }}>
           {t.logosCredit} <a href="https://simpleicons.org" target="_blank" rel="noreferrer">Simple Icons</a>.
           {topFrom && (
-            <> {t.topArtistsFrom} <a href={topFrom === 'lastfm' ? 'https://www.last.fm/charts' : 'https://www.deezer.com/playlist/3155776842'} target="_blank" rel="noreferrer">{topFrom === 'lastfm' ? 'Last.fm' : 'Deezer'}</a>.</>
+            <> {t.topArtistsFrom} <a href="https://www.deezer.com/playlist/3155776842" target="_blank" rel="noreferrer">Deezer</a>.</>
           )}
         </div>
       </footer>

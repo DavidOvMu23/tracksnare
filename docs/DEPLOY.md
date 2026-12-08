@@ -27,7 +27,6 @@ In the project, go to **Settings → Variables and Secrets**. Add these as **Sec
 | Name | Needed for |
 |---|---|
 | `GENIUS_TOKEN` | Genius credits and featurings (recommended) |
-| `LASTFM_KEY` | The home page strip of this week's most played artists (optional) |
 | `DISCOGS_TOKEN` | Discogs credits (optional; Discogs is off in the code by default) |
 
 Redeploy after adding them: **Deployments → … → Retry deployment**. To check, open `https://<your site>/api/status`: it says which ones are configured (`true`/`false`), never their values.
