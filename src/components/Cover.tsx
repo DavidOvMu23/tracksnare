@@ -24,9 +24,11 @@ function Fallback({ name }: { name: string }) {
   return <div className="cover-fallback" style={{ background: c, color: inkFor(c) }}>{initials(name)}</div>;
 }
 
-export function Avatar({ name, src, className = 'avatar', title }: { name: string; src?: string; className?: string; title?: string }) {
+/** `eager`: load at once even off screen (the moving home strip: lazy loading only started each
+ *  photo as it slid into view, so the circles showed empty first). */
+export function Avatar({ name, src, className = 'avatar', title, eager }: { name: string; src?: string; className?: string; title?: string; eager?: boolean }) {
   const [broken, setBroken] = useState(false);
-  if (src && !broken) return <img className={className} src={src} alt="" title={title} loading="lazy" onError={() => setBroken(true)} />;
+  if (src && !broken) return <img className={className} src={src} alt="" title={title} loading={eager ? 'eager' : 'lazy'} onError={() => setBroken(true)} />;
   const c = colorFor(name);
   return <div className={className} style={{ background: c, color: inkFor(c) }}>{initials(name)}</div>;
 }

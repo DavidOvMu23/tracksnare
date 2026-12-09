@@ -110,7 +110,7 @@ export default function Home() {
                     setExample({ q: a.name, at: Date.now() });
                   }}
                 >
-                  <Avatar name={a.name} src={a.image} className="pill-photo" title={a.credit && `Photo: ${a.credit} (Wikimedia Commons)`} />
+                  <Avatar name={a.name} src={a.image} className="pill-photo" eager title={a.credit && `Photo: ${a.credit} (Wikimedia Commons)`} />
                   <span>{a.name}</span>
                 </button>
               ))}

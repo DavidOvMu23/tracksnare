@@ -83,7 +83,7 @@ export default function Artist({ mbid }: { mbid: string }) {
     artistPhoto(mbid, ctrl.signal).then((x) => !ctrl.signal.aborted && setPh(x));
     return () => ctrl.abort();
   }, [mbid]);
-  const photo = ph?.url ?? preview?.image;
+  const photo = ph?.big ?? ph?.url ?? preview?.image;
   const photoCredit = ph ?? (preview?.credit ? { credit: preview.credit, page: preview.page ?? '' } : undefined);
   const studio = useStudioAlbums(a?.mbid, a?.name);
   const ownCovers = useMemo(() => studio.map((x) => x.url), [studio]);

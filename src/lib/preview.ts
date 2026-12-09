@@ -29,7 +29,7 @@ export function useArtistPreview(mbid: string, wanted: boolean) {
         if (!a?.name) return setReady(true);
         const ph = await artistPhoto(mbid, ctrl.signal).catch(() => undefined);
         if (ctrl.signal.aborted) return;
-        const p = { name: a.name, image: ph?.url, credit: ph?.credit, page: ph?.page };
+        const p = { name: a.name, image: ph?.big ?? ph?.url, credit: ph?.credit, page: ph?.page };
         known.set(mbid, p);
         setPreview(p);
       })

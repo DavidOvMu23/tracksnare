@@ -21,6 +21,7 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
 
 ### Fixed
+- Artist photos loaded slowly or not at all: thumbnails now use Wikimedia's standard widths, the home strip loads its photos at once, and its lookups run in parallel. Namesakes ("Andy Williams") get a photo when one is far better known.
 - Entrance animations played twice on some cards.
 - The platform picker leftovers are gone; Tracksnare is Apple Music only for now.
 
