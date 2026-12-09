@@ -372,6 +372,7 @@ export function appleLinkId(link: string): string | undefined {
  *  - its place on its record (disc and track), to keep a record's songs in order;
  *  - `gone`: tracks Apple no longer has (Slim Thug's "Give It Up", taken down after the search).
  *    Only when Apple answered: a failed request marks nothing as gone.
+ * A record's songs take their place from one edition of it (see below).
  */
 export async function appleNow(songs: Song[], signal?: AbortSignal): Promise<{ durationMs: Map<string, number>; date: Map<string, string>; gone: Set<string>; pos: Map<string, number> }> {
   const out = { durationMs: new Map<string, number>(), date: new Map<string, string>(), gone: new Set<string>(), pos: new Map<string, number>() };
@@ -381,9 +382,12 @@ export async function appleNow(songs: Song[], signal?: AbortSignal): Promise<{ d
     if (id && /[?&]i=/.test(s.apple!.url)) (byId.get(id) ?? byId.set(id, []).get(id)!).push(s);
   }
   const ids = [...byId.keys()];
+  // Editions of each record seen (record name → its Apple albums and their number of tracks).
+  const editions = new Map<string, Map<number, number>>();
+  const editionOf = new Map<string, number>();
   for (let i = 0; i < ids.length; i += 150) {
     const batch = ids.slice(i, i + 150);
-    const found = await itunes<AppleTrack & { trackId?: number; trackNumber?: number; discNumber?: number }>(`lookup?id=${batch.join(',')}`, signal, 24 * 3600 * 1000).catch((e) => {
+    const found = await itunes<AppleTrack & { trackId?: number; trackNumber?: number; discNumber?: number; trackCount?: number }>(`lookup?id=${batch.join(',')}`, signal, 24 * 3600 * 1000).catch((e) => {
       if (signal?.aborted) throw e;
       return undefined;
     });
@@ -392,7 +396,12 @@ export async function appleNow(songs: Song[], signal?: AbortSignal): Promise<{ d
     for (const t of found) {
       if (!t.trackId) continue;
       seen.add(String(t.trackId));
+      if (t.collectionId && t.collectionName) {
+        const k = t.collectionName.toLowerCase().trim();
+        (editions.get(k) ?? editions.set(k, new Map()).get(k)!).set(t.collectionId, t.trackCount ?? 0);
+      }
       for (const s of byId.get(String(t.trackId)) ?? []) {
+        if (t.collectionId) editionOf.set(s.id, t.collectionId);
         if (t.isStreamable === false) out.gone.add(s.id);
         if (t.trackTimeMillis) out.durationMs.set(s.id, t.trackTimeMillis);
         if (t.trackNumber) out.pos.set(s.id, (t.discNumber ?? 1) * 1000 + t.trackNumber);
@@ -402,7 +411,46 @@ export async function appleNow(songs: Song[], signal?: AbortSignal): Promise<{ d
     }
     for (const id of batch) if (!seen.has(id)) for (const s of byId.get(id) ?? []) out.gone.add(s.id);
   }
+  await oneTrackOrder(songs, out, editions, editionOf, signal);
   return out;
+}
+
+/**
+ * One track order per record. Apple often has several albums with the same name and a different
+ * order: "JACKBOYS 2" exists with 17, 18 and 7 tracks, and "OUTSIDE" is track 15 on one and 7 on
+ * another. Songs linked to different ones went into the playlist mixed up, and songs linked to
+ * the album page (no track number) went last. When that happens, the record's songs take their
+ * place from its most complete edition, by title (one request per such record); a song that
+ * edition does not have goes after the others.
+ */
+async function oneTrackOrder(songs: Song[], out: { pos: Map<string, number>; gone: Set<string> }, editions: Map<string, Map<number, number>>, editionOf: Map<string, number>, signal?: AbortSignal) {
+  const records = new Map<string, Song[]>();
+  for (const s of songs) {
+    const name = s.apple?.album?.toLowerCase().trim();
+    if (name && !out.gone.has(s.id)) (records.get(name) ?? records.set(name, []).get(name)!).push(s);
+  }
+  for (const [name, list] of records) {
+    if (list.length < 2) continue;
+    const eds = editions.get(name);
+    if ((eds?.size ?? 0) < 2 && list.every((s) => out.pos.has(s.id))) continue;
+    const albumPage = list.map((s) => (s.apple?.url && !/[?&]i=/.test(s.apple.url) ? Number(appleLinkId(s.apple.url)) : NaN)).find((x) => x > 0);
+    const ref = (eds && [...eds].sort((a, b) => b[1] - a[1])[0]?.[0]) || albumPage;
+    if (!ref) continue;
+    const tracks = await itunes<AppleTrack & { trackNumber?: number; discNumber?: number }>(`lookup?id=${ref}&entity=song`, signal, WEEK).catch((e) => {
+      if (signal?.aborted) throw e;
+      return undefined;
+    });
+    if (!tracks) continue;
+    const at = new Map<string, number>();
+    for (const t of tracks) if (t.wrapperType === 'track' && t.trackNumber) at.set(key(t.trackName), (t.discNumber ?? 1) * 1000 + t.trackNumber);
+    if (!at.size) continue;
+    for (const s of list) {
+      if (editionOf.get(s.id) === ref && out.pos.has(s.id)) continue;
+      const p = at.get(key(s.apple?.title ?? s.title)) ?? at.get(key(s.title));
+      if (p) out.pos.set(s.id, p);
+      else out.pos.set(s.id, 1_000_000 + (out.pos.get(s.id) ?? 999));
+    }
+  }
 }
 
 /**

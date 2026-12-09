@@ -261,6 +261,23 @@ export async function appleOriginals(songs: Song[], tags: Map<string, AppleTags>
         if (hit) break;
       }
     }
+    // Without Deezer (it lacks the record, or its barcode is not Apple's): Apple's own original
+    // of that record. Apple's search often hides it ("Birds In The Trap Sing McKnight" only shows
+    // its clean copy), but the artist's album list has both: the album with the same name that is
+    // not the clean copy, and on it the track with the same title and version.
+    const cleanId = (tag.url ?? s.apple?.url ?? '').match(/[?&]i=(\d+)/)?.[1];
+    if (!hit && tag.album && cleanId) {
+      const artistId = (await ask(() => itunes<AppleTrack>(`lookup?id=${cleanId}`, signal, 7 * DAY)))?.[0]?.artistId;
+      const albums = artistId
+        ? (await Promise.all([`lookup?id=${artistId}&entity=album&limit=200`, `lookup?id=${artistId}&entity=album&limit=200&sort=recent`].map((q) => ask(() => itunes<any>(q, signal, 7 * DAY))))).flat()
+        : [];
+      const originalsOf = [...new Map(albums.filter((x: any) => x?.wrapperType === 'collection' && x.collectionName === tag.album && x.collectionExplicitness !== 'cleaned').map((x: any) => [x.collectionId, x])).values()];
+      for (const x of originalsOf.slice(0, 3)) {
+        const tracks = (await ask(() => itunes<AppleTrack>(`lookup?id=${x.collectionId}&entity=song&limit=200`, signal, 7 * DAY))) ?? [];
+        hit = tracks.find((t) => t.wrapperType === 'track' && t.isStreamable !== false && !isCleanCopy(t) && sameName(s, t.trackName));
+        if (hit) break;
+      }
+    }
     if (hit?.artistName) out.set(s.id, { ...tag, url: cleanUrl(hit.trackViewUrl), title: hit.trackName, artist: hit.artistName, album: hit.collectionName ?? tag.album, explicitness: hit.trackExplicitness ?? 'explicit', ...(found && { isrc: found, durationMs: hit.trackTimeMillis }) });
   }
   return out;

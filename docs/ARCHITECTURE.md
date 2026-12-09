@@ -99,7 +99,8 @@ At export, each selected song goes through these steps:
    - **and** Apple has the record it comes from (that record's barcode, looked up on Apple).
 
    If no candidate passes, the line goes without an ISRC.
-4. **Originals first** (`appleOriginals`). When we only know Apple's clean copy, the original is looked for through its record's barcode. Without a known ISRC, the explicit copy with the same title and version is searched on Deezer, whatever its length, and accepted only on a record with the same name. In "Eaters" the clean mix is 4:21 and the original 3:43. Apple's clean copy is only used when it is the only one.
+4. **Originals first** (`appleOriginals`). When we only know Apple's clean copy, the original is looked for through its record's barcode. Without a known ISRC, the explicit copy with the same title and version is searched on Deezer, whatever its length, and accepted only on a record with the same name. In "Eaters" the clean mix is 4:21 and the original 3:43. When Deezer cannot lead to it, the artist's album list on Apple Music is checked: the album with the same name that is not the clean copy (Apple's search often hides it), and the track with the same title on it. Apple's clean copy is only used when it is the only one.
+5. **One track order per record** (`appleNow`). Apple often has several albums with the same name and a different order ("JACKBOYS 2" with 17, 18 and 7 tracks: "OUTSIDE" is track 15 on one and 7 on another). When a record's songs come from different editions, or some only link to the album page, they all take their place from its most complete edition, by title (one request per such record).
 5. **Apple track ID and link** in `platform`/`trackId`/`url`.
 6. **Order and parts.** Sorted by the chosen field. Ties go by record and track number. The file is split into parts of 200 songs.
 

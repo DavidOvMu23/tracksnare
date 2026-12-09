@@ -21,6 +21,8 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
 
 ### Fixed
+- **Albums out of order in the playlist:** Apple often has several albums with the same name and a different order ("JACKBOYS 2" with 17, 18 and 7 tracks), and songs linked to different ones went in mixed up; songs linked only to the album page went last. A record's songs now follow its most complete edition.
+- **Clean versions where the original exists:** when only Apple's clean copy was known and Deezer could not lead to the original, the clean one went in. The original is now also looked for in the artist's own album list on Apple Music, where it shows even when Apple's search hides it ("Birds In The Trap Sing McKnight").
 - **Two songs with the same title** were joined through a copy with no length (Genius, Discogs), so one went missing (Yeat's two "Last Day"). Copies without a length now join last, the song on their own album first, and never two songs whose lengths disagree, unless they are on the same record (versions of one song on a bonus disc stay one song).
 - **Songs only Apple Music knows** take their album's date, not the track's: on a record of leaks Apple dates each song when it leaked, and the album was split over several years.
 - Artist photos loaded slowly or not at all: thumbnails now use Wikimedia's standard widths, the home strip loads its photos at once, and its lookups run in parallel. Namesakes ("Andy Williams") get a photo when one is far better known.
