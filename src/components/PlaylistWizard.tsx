@@ -8,12 +8,13 @@ import { useT, type Dict } from '../lib/i18n';
 import { getOrder, getPlatforms, setOrder } from '../lib/prefs';
 import { appleOriginals, originalIsrcs } from '../lib/clean';
 import { ACTIVE_PLATFORMS, PLATFORM_LABEL, type Platform, type Song } from '../lib/types';
-import { PlatformLogo } from './PlatformPicker';
+import { PlatformLogo } from './PlatformLogo';
 import { appleNow, appleTags, type AppleTags } from '../lib/apple';
 
 /**
- * Three steps: what → where → how. The playlist is created by a free transfer service
- * (Soundiiz by default: no total quota, 200 songs per playlist), so nobody pays anything.
+ * Three steps: what → where → how ("where" is skipped while Apple Music is the only platform).
+ * The playlist is created by a free transfer service (Soundiiz: no total quota, 200 songs per
+ * playlist), so nobody pays anything.
  */
 
 const choices = (t: Dict): { id: Exclude<View, 'all'>; label: string; desc: string }[] => [

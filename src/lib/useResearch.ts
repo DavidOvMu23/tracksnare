@@ -3,7 +3,7 @@ import { apiStatus } from './extra-sources';
 import { ignoreCacheBefore } from './http';
 import { getDepth, getPlatforms, setDepth } from './prefs';
 import { RESULT_VERSION, research, resolveLinkedApple } from './research';
-import { redateSaved } from './merge';
+import { redateSaved, withoutDeezerMedia, withoutStaleDiscogs } from './merge';
 import { loadResult, rememberArtist, saveResult } from './store';
 import type { Depth, Progress, ResearchResult } from './types';
 import { onMyPlatforms } from './filters';
@@ -60,7 +60,9 @@ export function useResearch(mbid: string) {
     Promise.all([loadResult(mbid), apiStatus()]).then(([stored, status]) => {
       if (cancelled) return;
       // Dates taken from Genius leaks in searches saved before that was fixed.
-      const saved = stored ? { ...stored, songs: redateSaved(stored.songs) } : stored;
+      // Discogs data is not shown once it is more than 6 hours old (its API terms).
+      const saved = stored ? withoutStaleDiscogs(withoutDeezerMedia({ ...stored, songs: redateSaved(stored.songs) })) : stored;
+      if (saved && stored && JSON.stringify(saved.songs) !== JSON.stringify(stored.songs)) void saveResult(saved);
       if (saved?.finishedAt) {
         setResult(saved);
         setShown(saved.depth ?? 'deep');

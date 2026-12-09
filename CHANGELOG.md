@@ -4,7 +4,28 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 
 ## Unreleased
 
-- Documentation for contributors: README, CONTRIBUTING, architecture, deployment, roadmap, privacy, issue and pull request templates.
+### Added
+- **Artist photos** from Wikimedia Commons, found through Wikidata by the artist's MusicBrainz or Apple Music ID (never by a loose name match), on the artist page, the trending strip and the recent searches. Each photo shows its author and license; all photos shown are listed on a new **photo credits** page (`#/fotos`).
+- **Trending artists** on the home page, from Apple Music's most-played chart (served by the proxy, cached 6 hours).
+- **30-second previews** in the song sheet, next to the Apple Music badge. The sheet shows the large cover.
+- **Licenses page** (`#/licencias`) with the open-source libraries in the build and their licenses.
+- Apple Music badge in Spanish for Spanish visitors.
+- "Data provided by Discogs / Genius" links next to their data, and Discogs' notice in the footer, legal page and README.
+
+### Changed
+- Deezer only gives data now (performers, ISRC, length, date): its covers, previews and pictures are no longer used, its answers are only kept in memory, and the ones saved by old versions are deleted once.
+- Discogs data is cached at most 6 hours, and older saved Discogs data is no longer shown.
+- Photos are cropped keeping the upper part (faces were cut), in the 3D orbit too.
+- The stats on the artist page stay in one row on wide screens.
+- Songs Apple Music no longer finds stay in the playlist file without the old track ID, so Soundiiz looks them up by name.
+- The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
+
+### Fixed
+- Entrance animations played twice on some cards.
+- The platform picker leftovers are gone; Tracksnare is Apple Music only for now.
+
+### Docs
+- Documentation for contributors: README, CONTRIBUTING, architecture, deployment, roadmap, privacy, issue and pull request templates. Architecture explains covers, previews, photos and each source's terms.
 
 ## 2026-12-08
 

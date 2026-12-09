@@ -1,8 +1,8 @@
 import { Loader2, Pause, Play, VolumeX } from 'lucide-react';
 import { useT } from '../lib/i18n';
 import { getPreview } from '../lib/platforms';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { coverForGroup, findAlbumCover } from '../lib/sources';
+import { useState, useSyncExternalStore } from 'react';
+import { coverForGroup } from '../lib/sources';
 import type { Song } from '../lib/types';
 
 // Vivid gradients, like light through coloured glass (white initials read on all of them).
@@ -24,36 +24,32 @@ function Fallback({ name }: { name: string }) {
   return <div className="cover-fallback" style={{ background: c, color: inkFor(c) }}>{initials(name)}</div>;
 }
 
-export function Avatar({ name, src, className = 'avatar' }: { name: string; src?: string; className?: string }) {
+export function Avatar({ name, src, className = 'avatar', title }: { name: string; src?: string; className?: string; title?: string }) {
   const [broken, setBroken] = useState(false);
-  if (src && !broken) return <img className={className} src={src} alt="" loading="lazy" onError={() => setBroken(true)} />;
+  if (src && !broken) return <img className={className} src={src} alt="" title={title} loading="lazy" onError={() => setBroken(true)} />;
   const c = colorFor(name);
   return <div className={className} style={{ background: c, color: inkFor(c) }}>{initials(name)}</div>;
 }
 
 /**
- * Song cover, always from the song's own album:
- * Deezer copy of that album → Cover Art Archive → Deezer album search (title + artist
- * must match) → coloured initials. Never a compilation's or an unrelated cover.
+ * Song cover: Apple Music's artwork of the exact track → Cover Art Archive (the song's own
+ * album) → coloured initials. Never a compilation's or an unrelated cover. `play` shows the
+ * preview button (only where the Apple Music badge is, as Apple's terms ask).
  */
-export function Cover({ song, size }: { song: Song; size?: number }) {
+export function Cover({ song, size, play = true, big = false }: { song: Song; size?: number; play?: boolean; big?: boolean }) {
   // While searching, a song's album or cover can change (a compilation first, its own album
   // later): start over then, instead of keeping what was tried for the old one.
   const k = `${song.coverUrl ?? ''}|${song.album?.groupId ?? ''}|${song.album?.title ?? ''}|${song.mainArtists[0] ?? ''}`;
-  return <CoverFor key={k} song={song} size={size} />;
+  return <CoverFor key={k} song={song} size={size} play={play} big={big} />;
 }
 
-function CoverFor({ song, size }: { song: Song; size?: number }) {
-  const [found, setFound] = useState<string | undefined>();
-  const candidates = [song.coverUrl, coverForGroup(song.album?.groupId), found].filter(Boolean) as string[];
+/** The same cover in high resolution (the song sheet shows it large). */
+const large = (url: string) => url.replace(/\/\d+x\d+bb\./, '/1000x1000bb.').replace(/\/front-250$/, '/front-1200');
+
+function CoverFor({ song, size, play, big }: { song: Song; size?: number; play: boolean; big: boolean }) {
+  const own = song.coverUrl && !/dzcdn\.net/.test(song.coverUrl) ? song.coverUrl : undefined;
+  const candidates = ([own, coverForGroup(song.album?.groupId)].filter(Boolean) as string[]).map((u) => (big ? large(u) : u));
   const [i, setI] = useState(0);
-  const exhausted = i >= candidates.length;
-  useEffect(() => {
-    if (!exhausted || found !== undefined || !song.album?.title || !song.mainArtists[0]) return;
-    let live = true;
-    findAlbumCover(song.mainArtists[0], song.album.title, song.album.artist).then((u) => live && setFound(u ?? ''));
-    return () => void (live = false);
-  }, [exhausted, found, song]);
   const state = usePreview(song.id);
   const t = useT();
   return (
@@ -63,7 +59,7 @@ function CoverFor({ song, size }: { song: Song; size?: number }) {
       ) : (
         <Fallback name={song.album?.title ?? song.title} />
       )}
-      <span
+      {play && <span
         role="button"
         tabIndex={0}
         aria-label={state === 'playing' ? t.pause : state === 'none' ? t.noPreview : t.play}
@@ -75,8 +71,26 @@ function CoverFor({ song, size }: { song: Song; size?: number }) {
         }}
       >
         {state === 'playing' ? <Pause size={20} fill="white" /> : state === 'loading' ? <Loader2 size={20} className="spin" /> : state === 'none' ? <VolumeX size={18} /> : <Play size={20} fill="white" />}
-      </span>
+      </span>}
     </div>
+  );
+}
+
+/** A visible "play 30 s" button, next to the Apple Music badge in the song sheet. */
+export function PreviewButton({ song }: { song: Song }) {
+  const state = usePreview(song.id);
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className={`btn small preview-btn ${state}`}
+      disabled={state === 'none'}
+      title={state === 'none' ? t.noPreviewTitle : undefined}
+      onClick={() => togglePreview(song)}
+    >
+      {state === 'playing' ? <Pause size={15} fill="currentColor" /> : state === 'loading' ? <Loader2 size={15} className="spin" /> : state === 'none' ? <VolumeX size={15} /> : <Play size={15} fill="currentColor" />}
+      {state === 'playing' ? t.pause : state === 'none' ? t.noPreview : t.play}
+    </button>
   );
 }
 

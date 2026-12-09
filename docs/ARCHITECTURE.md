@@ -12,14 +12,15 @@ Browser (visitor)                                         Cloudflare Pages
 │ useResearch ─► research.ts ─► merge.ts       │  /api/*  │ functions/api        │
 │                    │                         │ ───────► │   server/proxy.ts    │
 │ http.ts: one queue per source + IndexedDB    │          │   (Genius, Discogs   │
-│ cache (7 days)                               │          │    tokens)           │
+│ cache (7 days; see "Sources' terms")         │          │    tokens; Apple     │
+│                                              │          │    Music chart)      │
 └────┬──────────────┬──────────────┬───────────┘          └──────────────────────┘
-     ▼              ▼              ▼
- MusicBrainz      Deezer      iTunes Search
- (1 req/s)       (JSONP)      (~20 req/min)
+     ▼              ▼              ▼              ▼
+ MusicBrainz      Deezer      iTunes Search    Wikidata /
+ (1 req/s)       (JSONP)      (~20 req/min)    Wikimedia Commons
 ```
 
-The search runs in the visitor's browser, so every visitor uses their own quota of the public APIs. Only the sources that need a private token go through the proxy, which allows a fixed list of read-only paths and caches answers at the edge.
+The search runs in the visitor's browser, so every visitor uses their own quota of the public APIs. Only the sources that need a private token go through the proxy, which allows a fixed list of read-only paths, caches answers at the edge, and only answers Tracksnare's own pages (`functions/api/[[path]].ts`), so the tokens are not an open relay. The proxy also serves Apple Music's most-played chart (Apple's feed has no CORS headers) for the home page.
 
 ## The search (`src/lib/research.ts`)
 
@@ -29,7 +30,7 @@ The engine collects **observations** ("MusicBrainz says recording X credits this
 2. **Records.** MusicBrainz releases *by* the artist and releases by others *where they appear* (`release?track_artist`). Both are needed: with only the second, "Rodeo" was missing and its songs took the album of a bootleg mixtape.
 3. **Loose recordings, relationship credits and compositions** (producer, writer, engineer…).
 4. **Genius** (and Discogs, off by default) in parallel. Genius adds featurings, uncredited vocals and exact Spotify/YouTube links.
-5. **Deezer confirmation.** By ISRC or, without one, by title + artist + duration. Deezer says who performs and gives the cover, the preview and the release date.
+5. **Deezer confirmation.** By ISRC or, without one, by title + artist + duration. Deezer says who performs, the ISRC, the length and the release date. Its covers, previews and artist pictures are not used, and its answers are only kept in memory (see "Sources' terms").
 6. **Apple Music.** It runs in parallel from the start, on its own rate limit:
    - the artist's whole Apple catalogue by exact name;
    - the albums of songs found so far, by barcode (UPC from MusicBrainz or Deezer);
@@ -47,7 +48,7 @@ The engine collects **observations** ("MusicBrainz says recording X credits this
 - If a source asks to wait more than 90 s, the search goes on without it, says so, and redoes the result the next time it is opened.
 - Suggestions in the search box are marked `urgent` and skip the queue and the IndexedDB cache, so they appear at once even during a long search.
 
-**Saved results** live in IndexedDB. They are redone automatically after 7 days (`STALE_MS`), and "Search again" ignores the cache to see new releases. Bump `RESULT_VERSION` when the result format changes.
+**Saved results** live in IndexedDB. They are redone automatically after 7 days (`STALE_MS`), and "Search again" ignores the cache to see new releases. Bump `RESULT_VERSION` when the result format changes. When a saved result is opened it is cleaned without a new search (`useResearch.ts`): Deezer media from old versions is dropped (`withoutDeezerMedia`), and after 6 hours so is Discogs data, with the credits and songs that only Discogs supported (`withoutStaleDiscogs`).
 
 ## Merging (`src/lib/merge.ts`)
 
@@ -92,7 +93,7 @@ At export, each selected song goes through these steps:
    - its length;
    - its release date (fills songs without one);
    - its place on its record (same-date songs keep the record's track order);
-   - whether it still exists. Taken-down tracks are left out and listed.
+   - whether it still exists. Apple's flags are not always right, so a track it no longer finds stays in the file without the old track ID, and Soundiiz looks it up by name.
 3. **The ISRC** (`originalIsrcs`). Soundiiz picks the exact recording by ISRC, and an ISRC Apple does not have makes it drop the song. Apple never says its ISRCs, so a code is only sent when:
    - Deezer says it is this song (same title and version, not the edited copy) with the Apple track's length (±6 s);
    - **and** Apple has the record it comes from (that record's barcode, looked up on Apple).
@@ -104,6 +105,25 @@ At export, each selected song goes through these steps:
 
 Several artists can share one playlist. Their saved results are combined in the wizard, and a track found in both goes in once.
 
+## Covers, previews and photos
+
+- **Covers:** Apple Music's artwork of the exact track, then the Cover Art Archive (the song's own album), then coloured initials. Never a compilation's cover. The list uses 300 px covers; the song sheet asks for the large version (1000 px from Apple, 1200 px from the Cover Art Archive).
+- **Previews:** 30 seconds, courtesy of iTunes, played only from the song sheet, next to the Apple Music badge (Apple's terms). The audio link is fetched when play is pressed, because stored links expire.
+- **Artist photos** (`photo.ts`): the artist's Wikidata item, found by an exact identifier (the MusicBrainz ID, or for the home strip Apple's artist ID), never by name, so never a homonym. Its image (P18) comes from Wikimedia Commons with its author and license. For the home strip, when Wikidata does not know Apple's ID, the only musician with that exact name is used; with two namesakes, no photo. Which photo each artist has is remembered in the browser for 14 days, so photos show at once on the next visit. Photos are cropped like CSS `object-fit: cover` (in the 3D orbit too), keeping the upper part where the face usually is.
+
+## Sources' terms
+
+Each source's terms shape the code. In short:
+
+| Source | What the code does |
+|---|---|
+| Apple Music / iTunes | Official badge, unmodified, in the page's language, next to covers and previews; previews streamed, never stored. |
+| Deezer | Data only (no covers, previews or pictures); answers kept in memory only (`http.ts`), and Deezer answers saved by old versions are deleted once. Non-commercial use. |
+| Discogs | Notice in the footer, legal page and README; "Data provided by Discogs" linked next to its data; 6-hour cache in the proxy and the browser; saved data older than 6 hours is not shown. Off by default (`DISCOGS_ENABLED`). |
+| Genius | Official API only, credits only, no logo; "Data provided by Genius" linked next to its data. Non-commercial use. |
+| Wikimedia Commons | Author, license (linked), source and "cropped" next to the photo on the artist page; every photo shown is listed on `#/fotos`. |
+| MusicBrainz | At most one request per second; the site's origin is sent with each request and the legal page has a contact address. |
+
 ## Internationalisation (`src/lib/i18n.ts`)
 
 UI texts live in `es` and `en` dictionaries with the same keys. The engine writes its messages in Spanish, and `tx()` translates them at display time through `EXACT` and `PATTERNS`. That way saved results work in both languages. English is the default; the visitor's choice is remembered.
@@ -112,4 +132,5 @@ UI texts live in `es` and `en` dictionaries with the same keys. The engine write
 
 - React 19 + Vite + TypeScript.
 - 3D scenes with three.js, loaded separately (`components/Stage.tsx`, `three/`): a wave of light points on the home page, and the artist's photo with their covers orbiting on the artist page.
-- Motion with GSAP (`lib/motion.ts`), respecting `prefers-reduced-motion`.
+- Motion with GSAP (`lib/motion.ts`), respecting `prefers-reduced-motion`. Each element's entrance plays once, with CSS transitions on `transform` paused while it runs.
+- Pages (hash routes in `App.tsx`): home, artist (`#/artista/<mbid>`), legal notice (`#/legal`), licenses (`#/licencias`, read from `third-party-licenses.json`, made by the build) and photo credits (`#/fotos`).

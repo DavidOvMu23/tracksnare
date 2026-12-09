@@ -2,11 +2,11 @@ import { ExternalLink, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { findOnAppleMusic } from '../lib/platforms';
 import { usePlatforms } from '../lib/prefs';
-import { PlatformLogo } from './PlatformPicker';
+import { PlatformLogo } from './PlatformLogo';
 import { formatDuration } from '../lib/normalize';
 import { listJoin, tx, useLang, useT } from '../lib/i18n';
 import { PLATFORM_LABEL, PLATFORM_ORDER, SOURCE_LABEL, type Credit, type Platform, type Role, type Song } from '../lib/types';
-import { Cover } from './Cover';
+import { Cover, PreviewButton } from './Cover';
 import { isProperRelease } from '../lib/merge';
 import { CHECKABLE } from '../lib/filters';
 
@@ -37,8 +37,21 @@ function CreditItem({ c }: { c: Credit }) {
       <ul>
         {c.evidence.map((e, i) => (
           <li key={i}>
-            {SOURCE_LABEL[e.source]}: {tx(e.detail, lang)} ({t.scope[e.scope]})
-            {e.url && <> · <a href={e.url} target="_blank" rel="noreferrer">{t.see}</a></>}
+            {e.source === 'discogs' || e.source === 'genius' ? (
+              // API sources credited by name, linked to the page the data is on
+              // (Discogs' terms: "Data provided by Discogs").
+              <>
+                <a href={e.url ?? (e.source === 'discogs' ? 'https://www.discogs.com' : 'https://genius.com')} target="_blank" rel="noreferrer">
+                  {e.source === 'discogs' ? t.discogsData : t.geniusData}
+                </a>
+                : {tx(e.detail, lang)} ({t.scope[e.scope]})
+              </>
+            ) : (
+              <>
+                {SOURCE_LABEL[e.source]}: {tx(e.detail, lang)} ({t.scope[e.scope]})
+                {e.url && <> · <a href={e.url} target="_blank" rel="noreferrer">{t.see}</a></>}
+              </>
+            )}
           </li>
         ))}
       </ul>
@@ -92,7 +105,7 @@ export default function SongSheet({ song, onClose }: { song: Song; onClose: () =
       <aside className="sheet" role="dialog" aria-label={song.title}>
         <button className="close" onClick={onClose} aria-label={t.close}><X size={18} /></button>
         <div className="sheet-head">
-          <Cover song={song} />
+          <Cover song={song} big />
           <div className="info">
             <h2>{song.title}</h2>
             <div className="artist-meta">{song.artistCredit}</div>
@@ -101,7 +114,18 @@ export default function SongSheet({ song, onClose }: { song: Song; onClose: () =
         </div>
         <div className="sheet-body">
           <div className="links" style={{ marginBottom: 18 }}>
-            {ordered.map((l) => (
+            <PreviewButton song={song} />
+            {ordered.map((l) => l.p === 'apple' && !l.album ? (
+              // Apple's official badge, linking to the exact song (required next to its covers and previews).
+              <a key={l.p} className="apple-badge" href={l.url} target="_blank" rel="noreferrer" title={t.songLinkTitle}>
+                {/* Apple's official badge in the page's language (Apple asks for the localized one). */}
+                <img
+                  src={lang === 'es' ? '/brand/listen-on-apple-music-es.svg' : '/brand/listen-on-apple-music.svg'}
+                  height={40}
+                  alt={lang === 'es' ? 'Escúchalo en Apple Music' : 'Listen on Apple Music'}
+                />
+              </a>
+            ) : (
               <a key={l.p} className="btn small" href={l.url} target="_blank" rel="noreferrer" title={l.album ? t.albumLinkTitle : t.songLinkTitle}>
                 <PlatformLogo p={l.p} size={18} /> {PLATFORM_LABEL[l.p]}{l.album && <span className="link-scope">{t.albumTag}</span>} <ExternalLink size={13} />
               </a>

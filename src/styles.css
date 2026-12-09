@@ -176,6 +176,8 @@ h1, h2, h3 { font-weight: 800; letter-spacing: -0.04em; }
 .artist-pill:active { transform: scale(.97); transition-duration: .1s; }
 .pill-photo { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex-shrink: 0; font-size: 20px; background: var(--surface-3); transition: transform .6s var(--ease); }
 .artist-pill:hover .pill-photo { transform: rotate(-8deg) scale(1.06); }
+/* Artist photos are often portraits: keep the face (upper part) when cropping to a circle or card. */
+img.avatar, img.pill-photo, img.card-photo, img.artist-photo { object-position: 50% 22%; }
 @media (max-width: 640px) { .artist-pill { height: 64px; gap: 12px; padding-right: 22px; } .pill-photo { width: 46px; height: 46px; } }
 @keyframes marquee { to { transform: translateX(-50%); } }
 
@@ -223,13 +225,17 @@ h1, h2, h3 { font-weight: 800; letter-spacing: -0.04em; }
 .stage-hero::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(5, 5, 6, .85) 0%, rgba(5, 5, 6, .35) 45%, transparent 65%); }
 .stage-copy { position: relative; z-index: 2; padding-top: 120px; padding-bottom: 56px; }
 .stage-copy > * { max-width: 680px; }
+.stage-copy > .stats { max-width: none; }
 .stage-hero h1 { margin: 0; font-size: clamp(54px, 8.6vw, 150px); line-height: .88; font-weight: 820; letter-spacing: -0.06em; overflow-wrap: anywhere; text-wrap: balance; }
 .stage-fallback { position: absolute; right: var(--gutter); top: 50%; transform: translateY(-50%); }
 .artist-photo { width: clamp(200px, 28vw, 380px); height: clamp(200px, 28vw, 380px); border-radius: 50%; object-fit: cover; font-size: 80px; box-shadow: 0 0 0 2px var(--accent); }
 .facts { margin-top: 14px; color: var(--fg-2); font-size: 16px; }
-.stats { display: flex; flex-wrap: wrap; gap: 14px 34px; margin-top: 30px; }
-.stat { display: flex; flex-direction: column; }
-.stat b { font-size: clamp(36px, 4.2vw, 60px); font-weight: 800; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+/* One row of numbers (they only wrap on narrow phones): size and gaps shrink to fit five. */
+.stats { display: flex; flex-wrap: nowrap; gap: 14px clamp(16px, 2.2vw, 34px); margin-top: 30px; }
+.stat { display: flex; flex-direction: column; min-width: 0; }
+.stat span { white-space: nowrap; }
+@media (max-width: 640px) { .stats { flex-wrap: wrap; } }
+.stat b { font-size: clamp(30px, 3.4vw, 54px); font-weight: 800; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--fg-3); font-size: 13px; font-weight: 600; margin-top: 4px; }
 .stat.lead b { color: var(--accent); }
 .names-line { margin-top: 12px; color: var(--fg-2); font-size: 14px; }
@@ -238,8 +244,7 @@ h1, h2, h3 { font-weight: 800; letter-spacing: -0.04em; }
 .hero-actions { display: flex; gap: 10px; margin-top: 28px; flex-wrap: wrap; align-items: center; }
 .depth-row { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; color: var(--fg-3); flex-wrap: wrap; }
 .depth-badge { color: var(--accent); font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(200, 255, 61, .4); }
-.took { border: 0; background: none; padding: 0; font: inherit; color: var(--fg-3); cursor: pointer; font-variant-numeric: tabular-nums; }
-.took:hover { color: var(--fg); }
+.took { color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .mine-note { color: var(--fg-3); font-size: 13px; margin-top: 10px; line-height: 1.45; }
 .mine-note:empty { display: none; }
 @media (max-width: 760px) {
@@ -485,12 +490,8 @@ button.artist-chip.add:hover { background: rgba(255, 255, 255, .08); color: var(
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); padding: 12px 18px; border-radius: 999px; z-index: 60; font-weight: 700; animation: pop2 .4s var(--ease); }
 @keyframes pop2 { from { transform: translate(-50%, 12px); opacity: 0; } }
 
-/* ---------- Platform picker (inactive in this phase) ---------- */
+/* ---------- Platform logo (Apple Music's official icon) ---------- */
 .p-logo { display: inline-block; flex-shrink: 0; }
-.picker { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-.pick { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--surface-2); border-radius: 999px; padding: 6px 14px 6px 7px; font-size: 14px; font-weight: 650; color: var(--fg-2); }
-.pick.on { color: var(--fg); border-color: var(--accent); }
-.pick .tick { color: var(--accent); }
 
 /* ---------- Language switch ---------- */
 .lang-switch { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--line-2); background: rgba(10, 10, 12, .5); margin-left: auto; flex-shrink: 0; }
@@ -583,3 +584,30 @@ button.artist-chip.add:hover { background: rgba(255, 255, 255, .08); color: var(
 .clean-toggle { margin: 0 0 14px; }
 .untagged { margin: 6px 0 0; padding-left: 18px; color: var(--muted, #a1a1a6); }
 .untagged li { margin: 2px 0; }
+
+/* Legal notice and privacy page */
+.legal { max-width: 72ch; padding-top: 120px; padding-bottom: 96px; color: var(--fg-2); line-height: 1.6; }
+.legal h1 { color: var(--fg); font-size: clamp(36px, 6vw, 64px); letter-spacing: -0.05em; line-height: 1; margin: 0 0 12px; }
+.legal h2 { color: var(--fg); font-size: 20px; letter-spacing: -0.02em; margin: 36px 0 8px; }
+.legal .legal-date { color: var(--fg-3); font-size: 13px; }
+.legal a { color: var(--fg); }
+.legal ul { padding-left: 20px; }
+.photo-credits { list-style: none; padding: 0 !important; margin: 24px 0 0; display: grid; gap: 14px; }
+.photo-credits li { display: flex; gap: 14px; align-items: center; }
+.photo-credits img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; object-position: 50% 22%; flex-shrink: 0; background: var(--surface-3); }
+.photo-credits a { overflow-wrap: anywhere; }
+.license { border-top: 1px solid var(--line, rgba(255, 255, 255, .08)); padding: 12px 0; }
+.license summary { cursor: pointer; color: var(--fg); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.license pre { white-space: pre-wrap; font-size: 12px; line-height: 1.5; color: var(--fg-3); margin: 12px 0 0; max-height: 420px; overflow: auto; }
+
+/* Apple's official badge: unmodified, at least 30 px tall, clear space of a tenth of its height. */
+.apple-badge { display: inline-flex; padding: 4px; line-height: 0; }
+.preview-btn { height: 40px; gap: 7px; }
+.preview-btn.playing { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.preview-btn:disabled { opacity: .6; cursor: default; }
+.sheet-head .cover:hover .play { opacity: 1; }
+.apple-badge img { height: 40px; width: auto; display: block; }
+
+/* Author and licence of the artist photo (Wikimedia Commons requires the credit). */
+.photo-credit { color: var(--fg-3); font-size: 12px; margin-top: 6px; }
+.photo-credit a { color: var(--fg-2); }

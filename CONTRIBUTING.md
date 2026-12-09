@@ -38,6 +38,7 @@ These rules are the core of the project and are not up for negotiation. A pull r
 5. **Only songs that are on streaming, with verified links.** A link must lead to the exact track, or to the album page marked as such. Search links are not allowed: they can lead to a song that is not there.
 6. **General rules only.** Never fix one artist or one song by hand (no lists of exceptions, no special cases by name). Find the rule that explains the error and fix it for everyone. Real examples in comments are welcome; they explain *why* a rule exists.
 7. **Results over speed**, but first results must still appear within seconds.
+8. **Respect each source's terms.** See "Sources' terms" in [ARCHITECTURE.md](docs/ARCHITECTURE.md). In short: credit every source next to its data; Discogs data lives at most 6 hours; no Deezer covers, previews or pictures, and no stored Deezer answers; every Wikimedia photo shows its author and license; covers and previews go with the official, unmodified Apple Music badge. A new source needs its terms read first.
 
 ## Code conventions
 

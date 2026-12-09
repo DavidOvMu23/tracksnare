@@ -11,7 +11,8 @@ import { Avatar } from '../components/Cover';
 import RecordProgress from '../components/RecordProgress';
 import { OrbitStage } from '../components/Stage';
 import { useCountUp, useSplitReveal } from '../lib/motion';
-import { coverForGroup, findAlbumCover, mb } from '../lib/sources';
+import { coverForGroup, mb } from '../lib/sources';
+import { artistPhoto, type Photo } from '../lib/photo';
 import { useArtistPreview } from '../lib/preview';
 import { albumKey } from '../lib/normalize';
 import { download, fileSlug, toCsv, toJson, toM3u } from '../lib/exporters';
@@ -42,7 +43,6 @@ export default function Artist({ mbid }: { mbid: string }) {
   const { result, progress, error, running, depth, start, retry, needsChoice } = useResearch(mbid);
   // Level picker: before a new search, for "Search again" (fresh) and to update an old result.
   const [picker, setPicker] = useState<'again' | 'update' | null>(null);
-  const [copiedTime, setCopiedTime] = useState(false);
   const t = useT();
   const lang = useLang();
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
@@ -75,7 +75,16 @@ export default function Artist({ mbid }: { mbid: string }) {
   // fill the stage, and the level question waits until the photo is in place.
   const { preview, ready: previewReady } = useArtistPreview(mbid, needsChoice && !result);
   const name = a?.name ?? preview?.name;
-  const photo = a?.image ?? preview?.image;
+  // Photo from Wikimedia Commons, with its author and licence (photo.ts).
+  const [ph, setPh] = useState<Photo | undefined>();
+  useEffect(() => {
+    setPh(undefined);
+    const ctrl = new AbortController();
+    artistPhoto(mbid, ctrl.signal).then((x) => !ctrl.signal.aborted && setPh(x));
+    return () => ctrl.abort();
+  }, [mbid]);
+  const photo = ph?.url ?? preview?.image;
+  const photoCredit = ph ?? (preview?.credit ? { credit: preview.credit, page: preview.page ?? '' } : undefined);
   const studio = useStudioAlbums(a?.mbid, a?.name);
   const ownCovers = useMemo(() => studio.map((x) => x.url), [studio]);
   const coverUrls = useMemo(() => otherCovers(songs, studio), [songs, studio]);
@@ -123,6 +132,26 @@ export default function Artist({ mbid }: { mbid: string }) {
           {a && (
             <div className="facts">
               {[a.type === 'Group' ? t.group : t.artist, a.country, a.lifeSpan?.begin && t.since(a.lifeSpan.begin.slice(0, 4))].filter(Boolean).join(' · ')}
+            </div>
+          )}
+          {photoCredit && (
+            <div className="photo-credit">
+              {/* CC licences: author, licence (linked) and source; the photo is cropped to fit. */}
+              {t.photoBy}{' '}
+              {'author' in photoCredit && photoCredit.author ? (
+                <>
+                  <a href={photoCredit.page} target="_blank" rel="noreferrer">{photoCredit.author}</a>
+                  {photoCredit.licence && (
+                    <>
+                      {' · '}
+                      {photoCredit.licenceUrl ? <a href={photoCredit.licenceUrl} target="_blank" rel="noreferrer license">{photoCredit.licence}</a> : photoCredit.licence}
+                    </>
+                  )}
+                </>
+              ) : (
+                <a href={photoCredit.page} target="_blank" rel="noreferrer">{photoCredit.credit}</a>
+              )}{' '}
+              · Wikimedia Commons · {t.cropped}
             </div>
           )}
           {a && songs.length > 0 && (
@@ -187,30 +216,7 @@ export default function Artist({ mbid }: { mbid: string }) {
               <span className="depth-label">{t.depthLabel}</span>
               <span className="depth-badge">{depth === 'quick' ? t.depthQuick : t.depthDeep}</span>
               {!running && result?.timing && (
-                // Clicking copies the breakdown (time per step, requests, Apple steps) to share it.
-                <button
-                  className="took"
-                  onClick={() => {
-                    const tm = result.timing!;
-                    const data = {
-                      artist: result.artist.name,
-                      depth: result.depth ?? 'deep',
-                      version: result.version,
-                      total: duration(tm.totalMs),
-                      songs: { found: result.songs.length, streaming: streaming.length, apple: songs.length },
-                      steps: Object.fromEntries(tm.steps.map(([l, ms, found, apple]) => [l, found === undefined ? duration(ms) : { time: duration(ms), found, apple }])),
-                      requests: tm.requests,
-                      appleStats: result.appleStats,
-                      notes: result.notes,
-                    };
-                    navigator.clipboard.writeText(JSON.stringify(data, null, 2)).then(() => {
-                      setCopiedTime(true);
-                      setTimeout(() => setCopiedTime(false), 2000);
-                    });
-                  }}
-                >
-                  · {copiedTime ? t.copiedShort : t.tookTime(duration(result.timing.totalMs))}
-                </button>
+                <span className="took">· {t.tookTime(duration(result.timing.totalMs))}</span>
               )}
             </div>
           )}
@@ -434,7 +440,7 @@ const duration = (ms: number) => {
 /**
  * The artist's studio albums, straight from MusicBrainz: release groups of type Album with no
  * other type (no mixtape, compilation, live, remix, soundtrack or DJ mix), credited to them and
- * already out, and on Deezer (title and artist must match), whose cover is used.
+ * already out, with their Cover Art Archive cover.
  */
 function useStudioAlbums(mbid?: string, name?: string) {
   const [albums, setAlbums] = useState<{ title: string; url: string }[]>([]);
@@ -449,9 +455,9 @@ function useStudioAlbums(mbid?: string, name?: string) {
           .filter((g: any) => !(g['secondary-types'] ?? []).length && g['first-release-date'] && g['first-release-date'] <= today)
           .filter((g: any) => (g['artist-credit'] ?? []).some((c: any) => c.artist?.id === mbid))
           .sort((x: any, y: any) => y['first-release-date'].localeCompare(x['first-release-date']));
-        // Only albums that are on Deezer: MusicBrainz also lists a few unofficial ones as albums.
-        const list = await Promise.all(groups.map(async (g: any) => ({ title: g.title as string, url: await findAlbumCover(name, g.title) })));
-        if (!ctrl.signal.aborted) setAlbums(list.filter((x): x is { title: string; url: string } => !!x.url));
+        // Covers from the Cover Art Archive (a missing one is simply skipped by the orbit).
+        const list = groups.map((g: any) => ({ title: g.title as string, url: coverForGroup(g.id)! }));
+        if (!ctrl.signal.aborted) setAlbums(list);
       })
       .catch(() => {});
     return () => ctrl.abort();
@@ -465,7 +471,7 @@ export function otherCovers(songs: Song[], studio: { title: string; url: string 
   const seen = new Set<string>(studio.map((a) => a.url));
   const out: string[] = [];
   for (const s of [...songs].sort((x, y) => (y.year ?? 0) - (x.year ?? 0))) {
-    const url = s.coverUrl ?? coverForGroup(s.album?.groupId);
+    const url = (s.coverUrl && !/dzcdn\.net/.test(s.coverUrl) ? s.coverUrl : undefined) ?? coverForGroup(s.album?.groupId);
     if (!url || (s.album && studioTitles.has(albumKey(s.album.title)))) continue;
     const k = s.album?.groupId ?? s.album?.title?.toLowerCase() ?? url;
     if (seen.has(k) || seen.has(url)) continue;

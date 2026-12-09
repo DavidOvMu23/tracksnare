@@ -35,14 +35,29 @@ export function useSplitReveal(ref: RefObject<HTMLElement | null>, deps: unknown
 export function useScrollReveal(scope: RefObject<HTMLElement | null>, deps: unknown[] = []) {
   useGSAP(
     () => {
-      if (calm()) return;
-      ScrollTrigger.batch('.reveal', {
+      if (calm() || !scope.current) return;
+      // Each element gets one trigger, once: when the page adds elements (the recent artists
+      // load), only the new ones are set up, and nothing already moving is stopped or replayed.
+      const fresh = [...scope.current.querySelectorAll<HTMLElement>('.reveal:not([data-reveal])')];
+      if (!fresh.length) return;
+      fresh.forEach((el) => (el.dataset.reveal = ''));
+      gsap.set(fresh, { opacity: 0 });
+      ScrollTrigger.batch(fresh, {
         start: 'top 88%',
         once: true,
-        onEnter: (els) => gsap.fromTo(els, { y: 48, opacity: 0 }, { y: 0, opacity: 1, duration: 1, ease: 'expo.out', stagger: 0.08 }),
+        onEnter: (els) => {
+          // A CSS transition on transform (the cards' tilt) would chase every frame and make the
+          // rise look doubled: off while rising, back afterwards.
+          gsap.set(els, { transition: 'none' });
+          gsap.fromTo(els, { y: 48, opacity: 0 }, { y: 0, opacity: 1, duration: 1, ease: 'expo.out', stagger: 0.08, clearProps: 'transform,opacity,transition' });
+        },
       });
+      // New elements move the ones below them: measure the start points again.
+      ScrollTrigger.refresh();
+      // When the page goes away (or React mounts it twice in development), start over.
+      return () => fresh.forEach((el) => delete el.dataset.reveal);
     },
-    { dependencies: deps, scope, revertOnUpdate: true },
+    { dependencies: deps, scope },
   );
 }
 

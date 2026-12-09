@@ -27,6 +27,9 @@ Streaming apps show an artist's own releases and a handful of "appears on" recor
 - **Originals first:** when Apple Music has an explicit original and a clean version, the playlist gets the original. The clean one is only used when it is the only one.
 - **Two search levels:** *Deep* (no limits, every song checked one by one; big artists can take tens of minutes the first time) and *Quick*. First results appear within seconds in both.
 - **Saved and resumable:** results are kept in your browser and reopen instantly. Searches are refreshed after 7 days.
+- **30-second previews:** play a song from its sheet, next to the official Apple Music badge (previews courtesy of iTunes).
+- **Artist photos** from Wikimedia Commons, each with its author and license (listed on the site's *Photo credits* page).
+- **What's trending:** the home page suggests the artists of Apple Music's most-played chart.
 - **Bilingual:** English by default, Spanish with the ES/EN switch.
 - **3D interface:** a sound-wave landscape on the home page and an orbit of covers on each artist page (three.js + GSAP).
 
@@ -39,20 +42,24 @@ artist ──► identity (aliases, real name, bands)                MusicBrainz
        ──► records by the artist and records they appear on    MusicBrainz
        ──► loose recordings, credits, compositions             MusicBrainz
        ──► credits and featurings                              Genius (token)
-       ──► confirmation: who sings, ISRC, duration, cover      Deezer
+       ──► confirmation: who sings, ISRC, duration             Deezer
        ──► exact track on Apple Music                          iTunes Search API
        ──► merged into songs (strict, general rules)           src/lib/merge.ts
+       ──► photo, by MusicBrainz ID                            Wikidata → Wikimedia Commons
 ```
 
 | Source | Used for | Key needed |
 |---|---|---|
 | [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) | Identity, discography, credits (1 request/second) | No |
-| [Deezer API](https://developers.deezer.com/api) | Confirming songs and performers, ISRCs, covers, previews | No |
-| [iTunes Search API](https://performance-partners.apple.com/search-api) | Finding the exact Apple Music track and its official names | No |
+| [Deezer API](https://developers.deezer.com/api) | Confirming songs and performers, ISRCs, lengths (data only: no covers, previews or photos) | No |
+| [iTunes Search API](https://performance-partners.apple.com/search-api) | The exact Apple Music track, its official names, cover and 30-second preview | No |
+| [Cover Art Archive](https://coverartarchive.org) | Album covers when Apple Music has none | No |
+| [Wikidata](https://www.wikidata.org) + [Wikimedia Commons](https://commons.wikimedia.org) | Artist photos, with author and license | No |
+| [Apple Music RSS](https://rss.marketingtools.apple.com) | Trending artists on the home page (through the proxy) | No |
 | [Genius API](https://docs.genius.com) | Extra credits and featurings | Yes (free) |
 | [Discogs API](https://www.discogs.com/developers) | Production and writing credits (**off by default**: slow) | Yes (free) |
 
-Every request goes through a per-source queue that keeps to that source's rate limit. Answers are cached in IndexedDB for 7 days, so an interrupted search resumes quickly.
+Every request goes through a per-source queue that keeps to that source's rate limit. Answers are cached in IndexedDB for 7 days, so an interrupted search resumes quickly, except where a source's terms say otherwise: Deezer answers are only kept in memory, and Discogs data is never kept or shown more than 6 hours.
 
 When you export a playlist, each song is checked again against Apple Music. The file carries:
 - Apple Music's own spelling of the title, artist and album, so Soundiiz finds the track by name;
@@ -106,15 +113,17 @@ src/
     exporters.ts    CSV/JSON/M3U files, the Soundiiz playlist file, playlist order
     filters.ts      tabs, filters, availability per platform
     http.ts         per-source request queues, retries, IndexedDB cache
+    photo.ts        artist photos from Wikidata / Wikimedia Commons, with their credits
     sources.ts      MusicBrainz and Deezer wrappers, artist search
     extra-sources.ts Genius and Discogs parsers
     i18n.ts         Spanish and English UI texts, translation of engine messages
     types.ts        shared types
   components/     React components (search box, playlist wizard, song sheet…)
-  pages/          Home and Artist pages
+  pages/          Home, Artist, Legal, Licenses and Photo credits pages
   three/          three.js scenes (home wave, artist orbit)
-server/proxy.ts   the token proxy (shared by dev and production)
-functions/api/    Cloudflare Pages Function that serves the proxy in production
+server/proxy.ts   the token proxy and the Apple Music chart (shared by dev and production)
+functions/api/    Cloudflare Pages Function that serves the proxy in production (own site only)
+public/           static files: _headers (security headers), brand/ (Apple Music badges and icon)
 test/             unit tests
 docs/             architecture and deployment guides
 ```
@@ -139,10 +148,24 @@ Contributions are welcome: bug reports, missing songs (with the artist and song)
 
 [MIT](LICENSE). Song data comes from the services listed above and stays subject to their own terms.
 
+## Legal and attribution
+
+The site has a legal notice and privacy policy (`#/legal`), the licenses of the bundled libraries (`#/licencias`, generated at build time) and the credits of every artist photo shown (`#/fotos`). In short, what Tracksnare does to respect each source's terms:
+
+- **Apple Music:** the official, unmodified badge in the page's language next to covers and previews; previews streamed, never stored; Apple's trademark line.
+- **Deezer:** data only (no covers, previews or artist photos); answers not stored.
+- **Wikimedia Commons:** author, license (linked) and source for every photo, noted as cropped.
+- **Discogs:** the notice it asks for, "Data provided by Discogs" next to its data, nothing older than 6 hours.
+- **Genius:** official API only, credits only (no lyrics), no logo.
+- **Proxy:** answers only Tracksnare's own pages, so the private tokens are not an open relay.
+
 ## Credits
 
 - Data: [MusicBrainz](https://musicbrainz.org) (CC0 core data), [Deezer](https://www.deezer.com), [Apple Music / iTunes Search API](https://www.apple.com/apple-music/), [Genius](https://genius.com), [Discogs](https://www.discogs.com).
-- Platform logos: [Simple Icons](https://simpleicons.org) and [selfh.st/icons](https://selfh.st/icons) (Amazon Music, CC BY 4.0).
-- Built with React, Vite, TypeScript, three.js and GSAP.
+- Apple Music badge and icon: Apple's official artwork, unmodified.
+- Built with React, Vite, TypeScript, three.js and [GSAP](https://gsap.com) ([standard no-charge license](https://gsap.com/standard-license)). Font: Inter Tight (SIL OFL 1.1). Licences of every bundled library are listed on the site (`#/licencias`), generated at build time.
+- 30-second previews courtesy of iTunes. Artist photos from Wikimedia Commons, credited on each photo.
 
-Tracksnare is not affiliated with Apple, Deezer, Genius, MusicBrainz, Discogs or Soundiiz.
+Apple and Apple Music are trademarks of Apple Inc., registered in the U.S. and other countries. Tracksnare is not affiliated with Apple, Deezer, Genius, MusicBrainz, Discogs, Spotify or Soundiiz. See the [legal notice and privacy policy](https://tracksnare.dev-id.dev/#/legal).
+
+This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Discogs data is cached for at most 6 hours.

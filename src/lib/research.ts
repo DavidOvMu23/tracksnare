@@ -14,6 +14,7 @@ import { apiStatus, discogs, discogsIdFrom, discogsObservations, genius, geniusO
 import { isBlocked, requestCounts } from './http';
 import { cleanUrl, matchDeezer } from './platforms';
 import { dz, mb } from './sources';
+import { artistPhoto } from './photo';
 import type { ArtistInfo, Depth, Identity, Platform, PlatformLinks, Progress, Release, ResearchResult, Role, Song, Source } from './types';
 
 /**
@@ -24,7 +25,7 @@ import type { ArtistInfo, Depth, Identity, Platform, PlatformLinks, Progress, Re
  *     artists' songs) with tracks, ISRCs and credits — ~100 tracks per request.
  *  3. Credits not on those releases: batched lookups (25 recordings per request).
  *  4. Writing credits: compositions matched to songs already found; the rest looked up.
- *  5. Deezer check by ISRC: confirms main/featured officially, adds links, covers, previews.
+ *  5. Deezer check by ISRC: confirms main/featured officially, adds the ISRC, length and date (data only: no covers or previews).
  * Results are emitted progressively so the user can use them before the end.
  */
 
@@ -346,11 +347,12 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     identities,
     links: linksFromUrls(main.relations),
   };
-  // Photo (Deezer, only from the ID linked to this exact artist → no homonym mix-ups).
-  if (artist.links.deezer) {
-    const d = await dz<any>(`artist/${artist.links.deezer}`, signal).catch(() => null);
-    if (d?.picture_xl && !d.picture_xl.includes('/artist//')) artist.image = d.picture_xl;
-  }
+  // The photo is not taken from Deezer (its terms do not allow it): Wikimedia Commons, with its
+  // author and licence (photo.ts). Not awaited: it only asks Wikimedia and never delays the search.
+  const shown = artist;
+  void artistPhoto(main.id).then((ph) => {
+    if (ph) shown.image = ph.url;
+  });
   progress(true);
 
   // ---------- Apple Music: the artist's whole catalogue, in parallel (its own rate limit) ----------

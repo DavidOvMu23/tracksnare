@@ -61,7 +61,8 @@ const es = {
   heroText: 'Sus canciones, sus featurings, lo que produjo y lo que escribió para otros, incluso con otros nombres artísticos. Gratis y sin registrarte.',
   tryWith: 'Prueba con',
   topArtistsFrom: 'Artistas del momento:',
-  pickerLabel: '¿Dónde escuchas música? Elige una o varias y te lo preparamos para ellas.',
+  photosFrom: 'Fotos de artistas: Wikimedia Commons.',
+  photoCreditsLink: 'Créditos de fotos',
   yourArtists: 'Tus artistas',
   removeArtist: (name: string) => `Quitar ${name}`,
   nSongs: (x: number) => n(x, 'canción', 'canciones'),
@@ -75,7 +76,7 @@ const es = {
   dataFrom: 'Datos de',
   and: 'y',
   notComplete: 'Ninguna discografía es 100 % completa: lo que no está documentado en estas fuentes no aparece.',
-  logosCredit: 'Las marcas y logos pertenecen a sus dueños. Logos de',
+  logosCredit: 'Las marcas y logos pertenecen a sus dueños.',
   // Search
   searchPlaceholder: 'Busca un artista: Bad Bunny, Rosalía, Mac Miller…',
   searchCompact: 'Buscar otro artista…',
@@ -223,7 +224,7 @@ const es = {
   play: 'Escuchar 30 s',
   pause: 'Pausar',
   noPreview: 'Sin vista previa',
-  noPreviewTitle: 'Esta canción no tiene vista previa en Deezer ni en Apple Music',
+  noPreviewTitle: 'Esta canción no tiene vista previa en Apple Music',
   // Wizard
   wizardLabel: 'Crear playlist',
   whatSongs: '¿Qué canciones quieres?',
@@ -293,7 +294,15 @@ const es = {
     group: 'Grupo',
   } as Record<Role, string>,
   language: 'Idioma',
-  platformsLabel: 'Tus plataformas de música',
+  notAffiliated: 'Avances de 30 s por cortesía de iTunes. Apple y Apple Music son marcas de Apple Inc., registradas en EE. UU. y otros países. Tracksnare no está afiliado a Apple, Deezer, Genius ni Soundiiz.',
+  legalLink: 'Aviso legal y privacidad',
+  licensesLink: 'Licencias',
+  photoBy: 'Foto:',
+  discogsData: 'Datos de Discogs',
+  geniusData: 'Datos de Genius',
+  // Discogs' API terms ask for this notice, word for word.
+  discogsNotice: "This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.",
+  cropped: 'recortada',
 };
 
 export type Dict = typeof es;
@@ -305,7 +314,8 @@ const en: Dict = {
   heroText: 'Their songs, their features, what they produced and what they wrote for others — even under other names. Free, no sign-up.',
   tryWith: 'Try',
   topArtistsFrom: 'Trending artists:',
-  pickerLabel: 'Where do you listen to music? Pick one or more and we’ll get it ready for them.',
+  photosFrom: 'Artist photos: Wikimedia Commons.',
+  photoCreditsLink: 'Photo credits',
   yourArtists: 'Your artists',
   removeArtist: (name) => `Remove ${name}`,
   nSongs: (x) => n(x, 'song', 'songs'),
@@ -319,7 +329,7 @@ const en: Dict = {
   dataFrom: 'Data from',
   and: 'and',
   notComplete: 'No discography is 100% complete: anything not documented in these sources does not show up.',
-  logosCredit: 'Trademarks and logos belong to their owners. Logos from',
+  logosCredit: 'Trademarks and logos belong to their owners.',
   searchPlaceholder: 'Search for an artist: Bad Bunny, Rosalía, Mac Miller…',
   searchCompact: 'Search another artist…',
   searchLabel: 'Search for an artist',
@@ -462,7 +472,7 @@ const en: Dict = {
   play: 'Play 30 s',
   pause: 'Pause',
   noPreview: 'No preview',
-  noPreviewTitle: 'This song has no preview on Deezer or Apple Music',
+  noPreviewTitle: 'This song has no preview on Apple Music',
   wizardLabel: 'Create playlist',
   whatSongs: 'Which songs do you want?',
   whatSongsLead: 'Pick one or more. You can rename the playlist.',
@@ -530,7 +540,14 @@ const en: Dict = {
     group: 'Group',
   },
   language: 'Language',
-  platformsLabel: 'Your music platforms',
+  notAffiliated: '30-second previews courtesy of iTunes. Apple and Apple Music are trademarks of Apple Inc., registered in the U.S. and other countries. Tracksnare is not affiliated with Apple, Deezer, Genius or Soundiiz.',
+  legalLink: 'Legal notice and privacy',
+  licensesLink: 'Licenses',
+  photoBy: 'Photo:',
+  discogsData: 'Data provided by Discogs',
+  geniusData: 'Data provided by Genius',
+  discogsNotice: "This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.",
+  cropped: 'cropped',
 };
 
 const DICTS: Record<Lang, Dict> = { es, en };

@@ -1,11 +1,13 @@
-import { createStore, del, get, set } from 'idb-keyval';
+import { createStore, del, get, promisifyRequest, set } from 'idb-keyval';
 
 /**
  * Network layer that runs in the visitor's browser.
  * - One queue per API with its own pace, so we never exceed public rate limits
  *   (each visitor uses their own quota: no shared server to saturate).
  * - Responses are cached in IndexedDB, so repeating a search is instant and an
- *   interrupted research resumes from where it was (cached calls cost nothing).
+ *   interrupted research resumes from where it was (cached calls cost nothing). Exceptions,
+ *   by the sources' terms: Deezer answers stay in memory only, Discogs ones 6 hours at most;
+ *   Wikimedia lookups stay in memory too (photo.ts remembers the results).
  * - Retries with backoff on 429/503 and network errors.
  */
 
@@ -45,6 +47,8 @@ const lanes: Record<string, Lane> = {
   listenbrainz: { gap: 1000, last: 0, waiting: [], pauseUntil: 0 },
   // Genius publishes no limit, but ~8/s got the token blocked for ~50 min (December 2026).
   genius: { gap: 500, last: 0, waiting: [], pauseUntil: 0 },
+  // Wikidata / Wikimedia Commons (artist photos): a few requests per page, kept gentle.
+  wiki: { gap: 200, last: 0, waiting: [], pauseUntil: 0 },
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -133,7 +137,10 @@ async function cached<T>(url: string, ttlMs: number, load: () => Promise<T>, lan
   return v;
 }
 
-const cachedIn = <T,>(lane: string, url: string, ttlMs: number, load: () => Promise<T>, urgent?: boolean) => (urgent ? memo(url, ttlMs, load) : cached(url, ttlMs, load, lane));
+// Deezer's API terms forbid keeping local copies of its content: its answers are only kept in
+// memory while the page is open (an interrupted search still resumes fast in the same visit).
+const cachedIn = <T,>(lane: string, url: string, ttlMs: number, load: () => Promise<T>, urgent?: boolean) =>
+  urgent || lane === 'deezer' || lane === 'wiki' ? memo(url, ttlMs, load) : cached(url, ttlMs, load, lane);
 
 /**
  * Urgent requests (suggestions while typing) skip the IndexedDB cache: during a big search it is
@@ -147,6 +154,22 @@ function memo<T>(url: string, ttlMs: number, load: () => Promise<T>): Promise<T>
   memory.set(url, { t: Date.now(), v });
   v.catch(() => memory.delete(url));
   return v;
+}
+
+/**
+ * Deezer answers saved by earlier versions are removed once per browser (see `cachedIn`): one
+ * range delete, a few seconds after the page loads, so it never holds up the page's own reads.
+ */
+const PURGED = 'uad-deezer-purged';
+if (typeof indexedDB !== 'undefined' && typeof localStorage !== 'undefined' && !localStorage.getItem(PURGED)) {
+  setTimeout(() => {
+    cache('readwrite', (store) => {
+      store.delete(IDBKeyRange.bound('https://api.deezer.com', 'https://api.deezer.com\uffff'));
+      return promisifyRequest(store.transaction);
+    })
+      .then(() => localStorage.setItem(PURGED, '1'))
+      .catch(() => {});
+  }, 5000);
 }
 
 export function fetchJson<T = any>(url: string, opts: FetchOptions): Promise<T | null> {

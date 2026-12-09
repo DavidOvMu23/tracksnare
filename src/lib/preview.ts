@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { artistPicture, mb } from './sources';
+import { mb } from './sources';
+import { artistPhoto } from './photo';
 
 /**
  * Name and photo of an artist before their search starts: what the search suggestions already
- * showed, or (opened from a link) MusicBrainz' name and the Deezer photo for that exact name.
+ * showed, or (opened from a link) MusicBrainz' name and the artist's Wikimedia Commons photo.
  */
-type Preview = { name: string; image?: string };
+type Preview = { name: string; image?: string; credit?: string; page?: string };
 const known = new Map<string, Preview>();
 
 export const rememberPreview = (mbid: string, p: Preview) => known.set(mbid, p);
@@ -26,10 +27,11 @@ export function useArtistPreview(mbid: string, wanted: boolean) {
     mb<any>(`artist/${mbid}`, ctrl.signal, 7 * 24 * 60 * 60 * 1000)
       .then(async (a) => {
         if (!a?.name) return setReady(true);
-        const image = await artistPicture({ mbid, name: a.name, type: a.type, score: 100 }, ctrl.signal).catch(() => undefined);
+        const ph = await artistPhoto(mbid, ctrl.signal).catch(() => undefined);
         if (ctrl.signal.aborted) return;
-        known.set(mbid, { name: a.name, image });
-        setPreview({ name: a.name, image });
+        const p = { name: a.name, image: ph?.url, credit: ph?.credit, page: ph?.page };
+        known.set(mbid, p);
+        setPreview(p);
       })
       .catch(() => !ctrl.signal.aborted && setReady(true));
     return () => ctrl.abort();

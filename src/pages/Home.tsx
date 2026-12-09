@@ -1,11 +1,11 @@
 /**
  * Home page: the 3D sound-wave landscape, the artist search, this week's most-played artists
- * (from Deezer's chart) and the visitor's recent artists.
+ * (from Apple Music's chart) and the visitor's recent artists.
  */
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { WaveStage } from '../components/Stage';
-import { dz } from '../lib/sources';
+import { photosByMbids, photosForArtists } from '../lib/photo';
 import { tilt, untilt, useScrollReveal, useSplitReveal } from '../lib/motion';
 import { apiStatus } from '../lib/extra-sources';
 import { useT } from '../lib/i18n';
@@ -17,9 +17,28 @@ const EXAMPLES = ['Bad Bunny', 'Rosalía', 'Mac Miller', 'Pharrell Williams', 'M
 
 export default function Home() {
   const [recent, setRecent] = useState<RecentArtist[]>([]);
+  const [credits, setCredits] = useState<Record<string, string>>({});
   // Only artists whose search finished (a half-done one would show a wrong count).
   useEffect(() => {
-    savedArtists().then((done) => setRecent(recentArtists().filter((a) => done.includes(a.mbid))));
+    const ctrl = new AbortController();
+    savedArtists().then((done) => {
+      // Photos saved by older versions came from Deezer: not shown; Wikimedia Commons instead.
+      const list = recentArtists()
+        .filter((a) => done.includes(a.mbid))
+        .map((a) => (a.image && /dzcdn\.net/.test(a.image) ? { ...a, image: undefined } : a));
+      setRecent(list);
+      // All of them at once (a few requests), and at once on later visits (remembered).
+      photosByMbids(
+        list.filter((x) => !x.image || /wikimedia\.org/.test(x.image)).map((x) => x.mbid),
+        (mbid, ph) => {
+          if (ctrl.signal.aborted) return;
+          setRecent((l) => l.map((x) => (x.mbid === mbid ? { ...x, image: ph.url } : x)));
+          setCredits((c) => ({ ...c, [mbid]: ph.credit }));
+        },
+        ctrl.signal,
+      ).catch(() => {});
+    });
+    return () => ctrl.abort();
   }, []);
   const t = useT();
   const scope = useRef<HTMLElement>(null);
@@ -27,27 +46,32 @@ export default function Home() {
   useSplitReveal(title, [t.heroTitle]);
   useScrollReveal(scope, [recent.length]);
   const [example, setExample] = useState<{ q: string; at: number }>();
-  // The strip: the artists of Deezer's "Top Worldwide" songs. If nothing loads, the fixed examples.
-  const [top, setTop] = useState<{ name: string; image?: string }[]>(EXAMPLES.map((name) => ({ name })));
+  // The strip: the most played artists this week on Apple Music (Apple's public chart, through
+  // our proxy), with their Wikimedia Commons photo, found on Wikidata by their Apple Music artist ID (or, failing that, as the only musician with that exact name).
+  // If nothing loads, the fixed examples.
+  const [top, setTop] = useState<{ name: string; image?: string; credit?: string }[]>(EXAMPLES.map((name) => ({ name })));
   const [topFrom, setTopFrom] = useState(false);
   useEffect(() => {
-    let live = true;
+    const ctrl = new AbortController();
     (async () => {
-      const r = await dz<{ data?: { artist?: { id: number; name: string; picture_medium?: string } }[] }>('playlist/3155776842/tracks?limit=100', undefined, 24 * 60 * 60 * 1000).catch(() => null);
-      const seen = new Set<number>();
-      const list: { name: string; image?: string }[] = [];
-      for (const tr of r?.data ?? []) {
-        const a = tr.artist;
-        if (!a?.name || seen.has(a.id)) continue;
-        seen.add(a.id);
-        list.push({ name: a.name, image: a.picture_medium?.includes('/artist//') ? undefined : a.picture_medium });
-      }
-      if (live && list.length >= 5) {
-        setTop(list.slice(0, 30));
-        setTopFrom(true);
-      }
+      const load = () => fetch('/api/apple/chart-artists', { signal: ctrl.signal, cache: 'no-store' }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      // Not through the browser cache (the server keeps it 6 h): a cancelled twin request held a
+      // cache lock that made this one wait ~20 s. One retry: a cold server can miss the first time.
+      const r = (await load()) ?? (ctrl.signal.aborted ? null : await new Promise((ok) => setTimeout(ok, 3000)).then(load));
+      // Older cached answers are plain names (no Apple ID, so no photo).
+      const list: { name: string; appleId?: string }[] = (r?.artists ?? [])
+        .map((a: any) => (typeof a === 'string' ? { name: a } : a))
+        .filter((a: any) => typeof a?.name === 'string');
+      if (ctrl.signal.aborted || list.length < 5) return;
+      setTop(list.map(({ name }) => ({ name })));
+      setTopFrom(true);
+      await photosForArtists(
+        list,
+        (name, ph) => !ctrl.signal.aborted && setTop((l) => l.map((x) => (x.name === name ? { ...x, image: ph.url, credit: ph.credit } : x))),
+        ctrl.signal,
+      ).catch(() => {});
     })();
-    return () => void (live = false);
+    return () => ctrl.abort();
   }, []);
   const [extra, setExtra] = useState<string[]>([]);
   useEffect(() => {
@@ -86,7 +110,7 @@ export default function Home() {
                     setExample({ q: a.name, at: Date.now() });
                   }}
                 >
-                  <Avatar name={a.name} src={a.image} className="pill-photo" />
+                  <Avatar name={a.name} src={a.image} className="pill-photo" title={a.credit && `Photo: ${a.credit} (Wikimedia Commons)`} />
                   <span>{a.name}</span>
                 </button>
               ))}
@@ -117,7 +141,7 @@ export default function Home() {
                   >
                     <X size={14} strokeWidth={2.6} />
                   </button>
-                  <Avatar name={a.name} src={a.image} className="card-photo" />
+                  <Avatar name={a.name} src={a.image} className="card-photo" title={credits[a.mbid] && `Photo: ${credits[a.mbid]} (Wikimedia Commons)`} />
                   <div className="card-text">
                     <div className="name">{a.name}</div>
                     {a.songs != null && <div className="meta">{t.nSongs(a.songs)}</div>}
@@ -147,10 +171,14 @@ export default function Home() {
         {extra.map((n) => <span key={n}>, <a href={n === 'Genius' ? 'https://genius.com' : 'https://www.discogs.com'} target="_blank" rel="noreferrer">{n}</a></span>)}.{' '}
         {t.notComplete}
         <div style={{ marginTop: 8 }}>
-          {t.logosCredit} <a href="https://simpleicons.org" target="_blank" rel="noreferrer">Simple Icons</a>.
+          {t.logosCredit}
           {topFrom && (
-            <> {t.topArtistsFrom} <a href="https://www.deezer.com/playlist/3155776842" target="_blank" rel="noreferrer">Deezer</a>.</>
+            <> {t.topArtistsFrom} <a href="https://www.apple.com/apple-music/" target="_blank" rel="noreferrer">Apple Music</a>. {t.photosFrom}</>
           )}
+        </div>
+        <div style={{ marginTop: 8 }}>
+          {extra.includes('Discogs') && <div style={{ marginBottom: 8 }}>{t.discogsNotice}</div>}
+          {t.notAffiliated} <a href="#/legal">{t.legalLink}</a> · <a href="#/licencias">{t.licensesLink}</a> · <a href="#/fotos">{t.photoCreditsLink}</a> · <a href="https://github.com/DavidOvMu23/tracksnare" target="_blank" rel="noreferrer">GitHub</a>
         </div>
       </footer>
       </div>

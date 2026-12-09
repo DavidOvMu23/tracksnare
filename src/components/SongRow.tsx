@@ -22,7 +22,7 @@ function SongRow({ song, n, onOpen }: { song: Song; n?: number; onOpen: (s: Song
   return (
     <button className="song" onClick={() => onOpen(song)}>
       <span className="num">{n}</span>
-      <Cover song={song} />
+      <Cover song={song} play={false} />
       <div style={{ minWidth: 0 }}>
         <div className="title">
           {song.baseTitle}

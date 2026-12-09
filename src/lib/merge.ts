@@ -423,15 +423,13 @@ export function buildSongs({ observations, deezer, deezerByRecording, appleByRec
       trackLinks: Object.assign({}, ...members.map((m) => m.links)),
       // A YouTube video alone is not proof (it can be anyone's upload of an unreleased song).
       onStreaming: !djMixOnly && (!!dzm || !!apple || members.some((m) => Object.keys(m.links).some((p) => p !== 'youtube')) || (isrcs.length > 0 && !unofficial) || releases.some((r) => r.links && isProperRelease(r))),
-      deezer: dzm ? { id: dzm.id, url: dzm.url, cover: dzm.cover, preview: dzm.preview, durationMs: dzm.durationMs, explicit: dzm.explicit === 1 || undefined } : undefined,
+      deezer: dzm ? { id: dzm.id, url: dzm.url, durationMs: dzm.durationMs, explicit: dzm.explicit === 1 || undefined } : undefined,
       originalIsrc,
       clean: dzm?.explicit === 1 ? (cleanByDeezer?.get(dzm.id) ?? (editedCopy ? { isrc: editedCopy.isrc, album: editedCopy.d.albumTitle } : undefined)) : undefined,
       apple: apple ? { url: apple.url, preview: apple.preview, title: apple.title, artist: apple.artist, album: apple.album, date: apple.date, clean: apple.clean, cleanOnly: apple.cleanOnly, explicit: apple.explicit } : undefined,
-      // A platform's cover only when its copy belongs to the same album (not a compilation).
-      // Apple Music first: it picks the copy on the song's own album and avoids compilations.
-      coverUrl:
-        (apple?.cover && apple.album && album && sameAlbum(apple.album, album.title) ? apple.cover : undefined) ??
-        (dzm?.cover && dzm.albumTitle && album && sameAlbum(dzm.albumTitle, album.title) ? dzm.cover : undefined),
+      // Apple Music's cover of the exact track (its terms allow artwork next to its badge).
+      // Deezer covers are not used: its API terms do not allow showing them in another app.
+      coverUrl: apple?.cover,
       flags: {
         live: version?.includes('En directo') || (releases.length > 0 && releases.every((r) => r.secondary.includes('Live'))),
         soundtrack: releases.some((r) => r.secondary.includes('Soundtrack')),
@@ -466,4 +464,45 @@ export function redateSaved(songs: Song[]): Song[] {
     const date = dates.reduce<string | undefined>((a, b) => earlier(a, b), undefined) ?? s.apple?.date;
     return date && date !== s.date ? { ...s, date, year: yearOf(date) } : s;
   });
+}
+
+/** Deezer's API terms forbid keeping copies of its content: searches saved by earlier versions
+ *  lose Deezer's covers, preview links and artist photo when opened (the rest is our own data). */
+/** Discogs' API terms: none of its data is shown once it is more than 6 hours old. */
+export const DISCOGS_MAX_AGE = 6 * 60 * 60 * 1000;
+
+/**
+ * A saved search older than 6 hours without what came from Discogs: its evidence goes, credits
+ * left with no other source go, and songs left with no credit go. "Search again" brings it back.
+ */
+export function withoutStaleDiscogs<R extends { songs: Song[]; finishedAt?: number }>(r: R, now = Date.now()): R {
+  if (!r.finishedAt || now - r.finishedAt <= DISCOGS_MAX_AGE) return r;
+  if (!r.songs.some((s) => s.credits.some((c) => c.evidence.some((e) => e.source === 'discogs')))) return r;
+  const songs: Song[] = [];
+  for (const s of r.songs) {
+    const credits = s.credits
+      .map((c) => ({ ...c, evidence: c.evidence.filter((e) => e.source !== 'discogs') }))
+      .filter((c) => c.evidence.length > 0);
+    if (!credits.length) continue;
+    songs.push({
+      ...s,
+      credits,
+      roles: s.roles.filter((role) => credits.some((c) => c.role === role)),
+      sources: s.sources.filter((x) => x !== 'discogs'),
+    });
+  }
+  return { ...r, songs };
+}
+
+export function withoutDeezerMedia<R extends { songs: Song[]; artist?: { image?: string } }>(r: R): R {
+  const dz = (u?: string) => !!u && /dzcdn\.net|deezer\.com/.test(u);
+  return {
+    ...r,
+    artist: r.artist && dz(r.artist.image) ? { ...r.artist, image: undefined } : r.artist,
+    songs: r.songs.map((s) => ({
+      ...s,
+      coverUrl: dz(s.coverUrl) ? undefined : s.coverUrl,
+      deezer: s.deezer && { id: s.deezer.id, url: s.deezer.url, durationMs: s.deezer.durationMs, explicit: s.deezer.explicit },
+    })),
+  };
 }

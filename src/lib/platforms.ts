@@ -1,5 +1,4 @@
 import { fetchJson } from './http';
-import { dz } from './sources';
 import { albumKey, durationsClose, key, parseTitle } from './normalize';
 import type { Song } from './types';
 
@@ -104,7 +103,6 @@ export async function findOnAppleMusic(song: Song): Promise<string | null> {
   return t ? cleanUrl(t.trackViewUrl) : null;
 }
 
-const HOURS = 3600 * 1000;
 
 /** Deezer search hit accepted only if title, version, artist and duration match. */
 export function matchDeezer(song: Wanted, results: any[], allowUnknownDuration = false): any | undefined {
@@ -113,22 +111,11 @@ export function matchDeezer(song: Wanted, results: any[], allowUnknownDuration =
 }
 
 /**
- * A playable 30-second preview, fetched fresh when the user presses play
- * (Deezer's preview links expire after a few hours, so stored ones go stale):
- * Deezer track found by ISRC → Deezer search (same song) → Apple Music preview.
+ * A playable 30-second preview from Apple Music, fetched when the user presses play.
  */
 export async function getPreview(song: Song): Promise<string | null> {
-  if (song.deezer) {
-    const t = await dz<any>(`track/${song.deezer.id}`, undefined, 2 * HOURS).catch(() => null);
-    if (t?.preview) return t.preview;
-  }
-  const artist = song.mainArtists[0];
-  if (artist && song.durationMs) {
-    const q = `artist:"${artist.replace(/"/g, '')}" track:"${song.baseTitle.replace(/"/g, '')}"`;
-    const d = await dz<any>(`search?q=${encodeURIComponent(q)}&limit=25`, undefined, 2 * HOURS).catch(() => null);
-    const hit = matchDeezer(song, d?.data ?? []);
-    if (hit?.preview) return hit.preview;
-  }
+  // Apple Music only: its terms allow streaming previews next to its badge, with credit to iTunes.
+  // (Deezer's terms only allow playing its recordings through the Deezer widget.)
   if (song.apple?.preview) return song.apple.preview;
   const a = await appleTrack(song);
   return a?.previewUrl ?? null;

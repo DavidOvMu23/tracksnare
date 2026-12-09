@@ -2,7 +2,8 @@ import { Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../lib/i18n';
-import { artistPicture, searchArtists, type ArtistCandidate } from '../lib/sources';
+import { searchArtists, type ArtistCandidate } from '../lib/sources';
+import { artistPhoto } from '../lib/photo';
 import { rememberPreview } from '../lib/preview';
 import { Avatar } from './Cover';
 
@@ -116,10 +117,10 @@ function Palette({ initial, onClose }: { initial: string; onClose: () => void })
         setItems(r);
         setActive(0);
         setDone(true);
-        // Photos for the ones the first search missed, filled in as they arrive.
-        r.filter((a) => !a.image).forEach((a) =>
-          artistPicture(a, ctrl.signal).then((image) => {
-            if (image && !ctrl.signal.aborted) setItems((cur) => cur.map((c) => (c.mbid === a.mbid ? { ...c, image } : c)));
+        // Photos (Wikimedia Commons) for the first few, filled in as they arrive.
+        r.filter((a) => a.type === 'Person' || a.type === 'Group').slice(0, 4).forEach((a) =>
+          artistPhoto(a.mbid, ctrl.signal, true).then((ph) => {
+            if (ph && !ctrl.signal.aborted) setItems((cur) => cur.map((c) => (c.mbid === a.mbid ? { ...c, image: ph.url, credit: ph.credit } : c)));
           }),
         );
       } catch {
@@ -197,7 +198,7 @@ function Palette({ initial, onClose }: { initial: string; onClose: () => void })
                 aria-selected={i === active}
                 tabIndex={-1}
               >
-                <Avatar name={a.name} src={a.image} />
+                <Avatar name={a.name} src={a.image} title={a.credit && `Photo: ${a.credit} (Wikimedia Commons)`} />
                 <div>
                   <div className="name">{a.name}</div>
                   <div className="meta">{[a.disambiguation, a.type === 'Group' ? t.group : a.type === 'Person' ? t.artist : a.type, a.country, a.years].filter(Boolean).join(' · ')}</div>

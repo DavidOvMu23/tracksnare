@@ -101,6 +101,7 @@ export interface Song {
   onStreaming: boolean;
   /** Exact links to this song on platforms (verified by a source, e.g. Genius). */
   trackLinks?: PlatformLinks;
+  /** `cover`/`preview` only exist in searches saved by old versions: Deezer media is not used (its API terms). */
   deezer?: { id: number; url: string; cover?: string; preview?: string; durationMs?: number; explicit?: boolean };
   /**
    * Clean ("edited") version of a song with explicit lyrics, found on Deezer during the search:

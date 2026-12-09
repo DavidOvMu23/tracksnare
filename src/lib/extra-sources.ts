@@ -31,7 +31,8 @@ export function apiStatus(): Promise<ApiStatus> {
 }
 
 export const genius = <T = any>(path: string, signal?: AbortSignal) => fetchJson<T>(`/api/genius/${path}`, { lane: 'genius', signal });
-export const discogs = <T = any>(path: string, signal?: AbortSignal) => fetchJson<T>(`/api/discogs/${path}`, { lane: 'discogs', signal });
+// Discogs' API terms: nothing of theirs is kept (or shown) more than 6 hours.
+export const discogs = <T = any>(path: string, signal?: AbortSignal) => fetchJson<T>(`/api/discogs/${path}`, { lane: 'discogs', signal, ttlMs: 6 * 60 * 60 * 1000 });
 
 /** Discogs disambiguates homonyms with " (2)". */
 export const cleanDiscogsName = (n: string) => n.replace(/\s+\(\d+\)$/, '').trim();

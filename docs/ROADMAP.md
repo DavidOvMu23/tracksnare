@@ -4,7 +4,6 @@ What is planned or being considered. Ideas and help are welcome: open an issue.
 
 ## Next
 
-- **Public release** on Cloudflare Pages (see [DEPLOY.md](DEPLOY.md)).
 - **Band songs as an opt-in category.** Today a band's song only appears when there is proof the artist is on it. An optional "Their bands' songs" choice would add the rest, clearly labelled as band songs (The Jackson 5 for Michael Jackson, Extremoduro for Robe).
 - **Search a new artist from the playlist wizard.** "Add another artist" currently lists only artists searched before.
 
@@ -17,5 +16,7 @@ What is planned or being considered. Ideas and help are welcome: open an issue.
 - **Discogs back on**, once it can run without slowing searches down (it allows 60 requests per minute and gives one record per request).
 
 ## Done recently
+
+- **Public release** on Cloudflare Pages, at [tracksnare.dev-id.dev](https://tracksnare.dev-id.dev).
 
 See [CHANGELOG.md](../CHANGELOG.md).

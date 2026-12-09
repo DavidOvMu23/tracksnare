@@ -240,10 +240,19 @@ export function mountOrbit(canvas: HTMLCanvasElement) {
     if (!url || url === photoUrl) return;
     photoUrl = url;
     photoMat.map?.dispose();
-    photoMat.map = texture(url, () => {
+    const tex = texture(url, () => {
+      // Like CSS object-fit: cover on the round disc: a centred square, never stretched. On a
+      // portrait photo the square sits near the top, where the face usually is.
+      const img = tex.image as { width: number; height: number } | undefined;
+      if (img?.width && img.height) {
+        const r = img.width / img.height;
+        tex.repeat.set(r > 1 ? 1 / r : 1, r < 1 ? r : 1);
+        tex.offset.set(r > 1 ? (1 - 1 / r) / 2 : 0, r < 1 ? (1 - r) * 0.82 : 0);
+      }
       photoMat.color.set(0xffffff);
       photoMat.needsUpdate = true;
     });
+    photoMat.map = tex;
   };
 
   let disposed = false;

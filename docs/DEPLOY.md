@@ -56,5 +56,9 @@ Every push to `main` deploys a new version. Pull requests get their own preview 
 
 - [ ] `/api/status` shows the keys you expect.
 - [ ] A search works end to end (search an artist, open it, export a playlist).
-- [ ] The Amazon Music logo credit (CC BY 4.0) is still in the home page footer.
+- [ ] The footer links work: `/#/legal`, `/#/licencias` (needs `third-party-licenses.json` in `dist/`, made by `npm run build`) and `/#/fotos`.
+- [ ] Artist photos show with their author and license on an artist page.
+- [ ] `public/_headers` was deployed (check the response headers of the home page).
+- [ ] The proxy refuses other sites: a request to `/api/...` from another origin gets 403 (only `/api/status` answers everyone).
+- [ ] If Discogs is on, its notice is in the footer and its data shows "Data provided by Discogs".
 - [ ] The user agent in `server/proxy.ts` points to your repository, so API providers can reach you.
