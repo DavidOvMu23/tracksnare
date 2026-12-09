@@ -1,8 +1,8 @@
-<p align="center"><img src="docs/assets/logo.svg" alt="Tracksnare" width="420"></p>
+# Tracksnare
 
-<p align="center"><b>Every song an artist is on, turned into a playlist.</b><br><a href="https://tracksnare.dev-id.dev">tracksnare.dev-id.dev</a></p>
+**Every song an artist is on, turned into a playlist.** Try it at [tracksnare.dev-id.dev](https://tracksnare.dev-id.dev).
 
-![Tracksnare home page](docs/assets/banner.jpg)
+![Tracksnare home page](docs/assets/screenshot.jpg)
 
 [Documentation](docs/README.md) • [Architecture](docs/ARCHITECTURE.md) • [Deploy](docs/DEPLOY.md) • [Roadmap](docs/ROADMAP.md) • [Changelog](CHANGELOG.md) • [Privacy](PRIVACY.md) • [Contributing](CONTRIBUTING.md)
 
