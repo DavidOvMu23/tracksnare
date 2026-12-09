@@ -262,18 +262,55 @@ export function buildSongs({ observations, deezer, deezerByRecording, appleByRec
     if (other) uf.union(other, r.id);
     else byDeezer.set(d.id, r.id);
   }
+  // The lengths each group of copies already has, so a copy without a length never joins two
+  // different songs that share a title: Yeat has a "Last Day" of 4:04 (Alivë, 2021) and another
+  // of 2:32 (Luh Leakyz Vol. 1, 2026), and Genius' "Last Day", with no length, joined both, so
+  // one of them was missing (December 2026).
+  const lengthsIn = new Map<string, number[]>();
   for (const r of all) {
+    const l = lengthOf(r);
+    if (l && !noLength(r)) (lengthsIn.get(uf.find(r.id)) ?? lengthsIn.set(uf.find(r.id), []).get(uf.find(r.id))!).push(l);
+  }
+  const join = (a: string, b: string) => {
+    const [ra, rb] = [uf.find(a), uf.find(b)];
+    if (ra === rb) return;
+    const lengths = [...(lengthsIn.get(ra) ?? []), ...(lengthsIn.get(rb) ?? [])];
+    uf.union(a, b);
+    lengthsIn.delete(ra);
+    lengthsIn.delete(rb);
+    lengthsIn.set(uf.find(a), lengths);
+  };
+  /** Groups whose lengths agree (some length of one is close to some length of the other), or one has none. */
+  const fits = (a: string, b: string) => {
+    const [la, lb] = [lengthsIn.get(uf.find(a)) ?? [], lengthsIn.get(uf.find(b)) ?? []];
+    return !la.length || !lb.length || la.some((x) => lb.some((y) => durationsClose(x, y, 6000)));
+  };
+  const candidates = (r: RecordingAgg) => {
     const mine = artistsOf(r);
-    for (const o of byTitle.get(titleKey(r.title)) ?? []) {
-      if (o === r || uf.find(o.id) === uf.find(r.id)) continue;
-      if (![...artistsOf(o)].some((a) => mine.has(a))) continue;
-      if (!sameRecord(r, o)) continue;
-      const [lr, lo] = [lengthOf(r), lengthOf(o)];
+    return (byTitle.get(titleKey(r.title)) ?? []).filter((o) => o !== r && [...artistsOf(o)].some((a) => mine.has(a)) && sameRecord(r, o));
+  };
+  const lengthless: RecordingAgg[] = [];
+  for (const r of all) {
+    const lr = lengthOf(r);
+    if (noLength(r) || !lr) {
+      lengthless.push(r);
+      continue;
+    }
+    for (const o of candidates(r)) {
+      if (uf.find(o.id) === uf.find(r.id)) continue;
+      const lo = lengthOf(o);
       // One is on Deezer and the other only appears on hits compilations or DJ mixes (a cut).
       const cut = (!!dzOf(r) && onlyOnCompilations(o)) || (!!dzOf(o) && onlyOnCompilations(r));
-      const lengthOk = noLength(r) || noLength(o) || cut || (!!lr && !!lo && durationsClose(lr, lo, 6000)) || (!lr && !lo);
-      if (lengthOk) uf.union(o.id, r.id);
+      if (cut || (!noLength(o) && !!lo && durationsClose(lr, lo, 6000))) join(o.id, r.id);
     }
+  }
+  // Then the copies without a length (Genius, Discogs, a few MusicBrainz recordings): first with
+  // a copy on the same album, and never into a group whose lengths disagree with theirs.
+  for (const r of lengthless) {
+    const mine = albumsOf(r);
+    const shares = (o: RecordingAgg) => [...albumsOf(o)].some((x) => mine.has(x));
+    const list = candidates(r).sort((a, b) => Number(shares(b)) - Number(shares(a)));
+    for (const o of list) if (uf.find(o.id) !== uf.find(r.id) && fits(o.id, r.id)) join(o.id, r.id);
   }
 
   const groups = new Map<string, RecordingAgg[]>();

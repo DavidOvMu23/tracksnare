@@ -21,6 +21,8 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
 
 ### Fixed
+- **Two songs with the same title** were joined through a copy with no length (Genius, Discogs), so one went missing (Yeat's two "Last Day"). Copies without a length now join last, the song on their own album first, and never two songs whose lengths disagree.
+- **Songs only Apple Music knows** take their album's date, not the track's: on a record of leaks Apple dates each song when it leaked, and the album was split over several years.
 - Artist photos loaded slowly or not at all: thumbnails now use Wikimedia's standard widths, the home strip loads its photos at once, and its lookups run in parallel. Namesakes ("Andy Williams") get a photo when one is far better known.
 - Entrance animations played twice on some cards.
 - The platform picker leftovers are gone; Tracksnare is Apple Music only for now.

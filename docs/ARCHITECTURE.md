@@ -59,8 +59,8 @@ Observations become one song when:
 - they have the **same title and version**, **an artist in common**, and **a length within ±6 s**:
   - the researched artist counts under any of their names ("Ye" / "Kanye West");
   - the Deezer copy's length wins;
-  - Genius/Discogs have no length;
-  - copies found only on compilations or DJ mixes join without comparing lengths.
+  - copies found only on compilations or DJ mixes join without comparing lengths;
+  - copies without a length (Genius, Discogs, a few MusicBrainz recordings) join last: first the song on their own album, and never a song whose lengths disagree with the ones already joined. Otherwise one lengthless copy joined two different songs with the same title (Yeat's "Last Day" of 2021, 4:04, and of 2026, 2:32).
 
 **Generic titles** ("Intro", "Outro", "Interlude", "Skit"…) only join by title when they share a record. Otherwise Drake's 2022 "Intro" merged with 2007 and 2010 mixtape intros and took their date.
 
@@ -71,7 +71,7 @@ Other rules:
 - **Bands:** being a member is not proof. A band's song only counts when a source puts the artist on it.
 - **Videos** (`video: true` on MusicBrainz) and **iTunes-only tracks** (`isStreamable: false`) are dropped.
 - **Date:** the earliest of the official records and the Deezer copy. Then, in this order of fallback:
-  - Apple Music's release date of the track;
+  - Apple Music's date, of the track's album rather than of the track: on a record of leaks each track carries the day it leaked ("Luh Leakyz Vol. 1", out in October 2026, has songs dated 2020 to 2026);
   - Genius's date, last, because it is often the first leak's ("Joni": August 2021 on Genius, released December 2024).
 
 ## "On Apple Music"

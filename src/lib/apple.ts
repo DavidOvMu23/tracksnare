@@ -39,6 +39,16 @@ const originalsFirst = <T extends AppleTrack>(list: T[]) => [...list].sort((a, b
 // the a cappella of "Creepin' (Remix)") are not, and a playlist import never finds them.
 const tracksOnly = (list: AppleTrack[]) => list.filter((t) => t.wrapperType === 'track' && (!t.kind || t.kind === 'song') && t.isStreamable !== false);
 
+/**
+ * Release date of each Apple Music album seen while downloading catalogues. A track's own date
+ * can be much older than its album's: on a record of leaks each song carries the day it leaked
+ * (Yeat's "Luh Leakyz Vol. 1", out 23 Oct 2026, has songs dated 2020, 2023, 2024…), and the
+ * playlist split one album over several years.
+ */
+const albumDates = new Map<number, string>();
+/** The date of the album a track is on, when its catalogue was downloaded. */
+export const albumDateOf = (t: { collectionId?: number }) => (t.collectionId ? albumDates.get(t.collectionId) : undefined);
+
 /** All songs of the Apple Music artists named exactly like one of `names`. */
 export async function appleCatalog(names: string[], signal?: AbortSignal): Promise<AppleTrack[]> {
   const artists = new Map<number, string>();
@@ -61,7 +71,9 @@ export async function appleCatalog(names: string[], signal?: AbortSignal): Promi
   }
   const out: AppleTrack[] = [];
   for (let i = 0; i < albumIds.length; i += BATCH) {
-    out.push(...tracksOnly(await itunes<AppleTrack>(`lookup?id=${albumIds.slice(i, i + BATCH).join(',')}&entity=song&limit=200`, signal, WEEK)));
+    const found = await itunes<AppleTrack>(`lookup?id=${albumIds.slice(i, i + BATCH).join(',')}&entity=song&limit=200`, signal, WEEK);
+    for (const a of found) if (a.wrapperType === 'collection' && a.collectionId && a.releaseDate) albumDates.set(a.collectionId, a.releaseDate.slice(0, 10));
+    out.push(...tracksOnly(found));
   }
   return out;
 }
@@ -158,7 +170,7 @@ export function toMatch(t: AppleTrack, c?: AppleTrack, origin?: string): AppleMa
     preview: t.previewUrl,
     album: t.collectionName,
     cover: t.artworkUrl100?.replace(/\/\d+x\d+bb\./, '/300x300bb.'),
-    date: t.releaseDate?.slice(0, 10),
+    date: albumDateOf(t) ?? t.releaseDate?.slice(0, 10),
     origin,
   };
 }

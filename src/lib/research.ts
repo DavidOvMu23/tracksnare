@@ -9,7 +9,7 @@ export const sameTitle = (a = '', b = '') => {
   const y = parseTitle(b).baseKey;
   return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x));
 };
-import { AppleIndex, appleArtistSongs, appleByUpc, appleCatalog, appleOnlySongs, appleSearch, appleTags, deadAppleLinks, toMatch, type AppleMatch, type AppleTags, type AppleTrack } from './apple';
+import { AppleIndex, appleArtistSongs, appleByUpc, albumDateOf, appleCatalog, appleOnlySongs, appleSearch, appleTags, deadAppleLinks, toMatch, type AppleMatch, type AppleTags, type AppleTrack } from './apple';
 import { apiStatus, discogs, discogsIdFrom, discogsObservations, genius, geniusObservations } from './extra-sources';
 import { isBlocked, requestCounts } from './http';
 import { cleanUrl, matchDeezer } from './platforms';
@@ -905,7 +905,9 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     const release: Release = {
       id: `apple-album:${t.collectionId ?? album}`,
       title: album.replace(/ - (Single|EP)$/, ''),
-      date: t.releaseDate?.slice(0, 10),
+      // The album's date, not the track's (see albumDateOf): a song out earlier on a single still
+      // gets that earlier date, from the single's own record.
+      date: albumDateOf(t) ?? t.releaseDate?.slice(0, 10),
       type: / - Single$/.test(album) ? 'Single' : / - EP$/.test(album) ? 'EP' : 'Album',
       secondary: [],
       status: 'Official',
