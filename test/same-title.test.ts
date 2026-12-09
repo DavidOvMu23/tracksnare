@@ -31,6 +31,20 @@ describe('same title, different songs', () => {
     expect(alive?.recordingIds.sort()).toEqual(['genius:1', 'mb:alive']);
   });
 
+  it('lengths 6.8 s apart are two songs, even with a lengthless copy (Travis Scott\'s "outside", 2016, and "OUTSIDE", 2025)', () => {
+    const ac = (...n: string[]) => n.map((x, i) => ({ name: x, joinphrase: i < n.length - 1 ? ' & ' : '', artist: { id: key(x), name: x } }));
+    const o = (id: string, title: string, lengthMs: number | undefined, album: string, artists: string[]) => ({ ...obs(id, lengthMs, album, '2016-09-02'), title, artistCredit: ac(...artists) });
+    const songs = buildSongs({
+      observations: [
+        o('mb:bitt', 'outside', 176_488, 'Birds in the Trap Sing McKnight', ['Travis Scott', '21 Savage']),
+        o('mb:jb2', 'OUTSIDE', 183_321, 'JACKBOYS 2', ['Travis Scott', 'YoungBoy Never Broke Again']),
+        o('genius:3', 'outside', undefined, 'Birds in the Trap Sing McKnight', ['Travis Scott']) as any,
+      ],
+      artistNameKeys: new Set([key('Travis Scott')]),
+    } as any);
+    expect(songs).toHaveLength(2);
+  });
+
   it('copies of the same song still join', () => {
     const songs = buildSongs({
       observations: [obs('mb:a', 152_000, 'Luh Leakyz Vol. 1', '2026-10-23'), obs('apple:b', 154_000, 'Luh Leakyz Vol. 1', '2026-10-23'), obs('genius:2', undefined, 'Luh Leakyz Vol. 1', '2026-10-23') as any],
