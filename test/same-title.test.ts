@@ -45,6 +45,12 @@ describe('same title, different songs', () => {
     expect(songs).toHaveLength(2);
   });
 
+  it('two versions on the same record are still one song (Don Toliver\'s "BANDIT", 2:28 and 3:48 on "HARDSTONE PSYCHO")', () => {
+    const o = (id: string, lengthMs: number | undefined) => ({ ...obs(id, lengthMs, 'HARDSTONE PSYCHO', '2024-06-14'), title: 'BANDIT' });
+    const songs = buildSongs({ observations: [o('mb:main', 148_000), o('mb:bonus', 228_000), o('genius:4', undefined) as any], artistNameKeys: new Set([key('Yeat')]) } as any);
+    expect(songs).toHaveLength(1);
+  });
+
   it('copies of the same song still join', () => {
     const songs = buildSongs({
       observations: [obs('mb:a', 152_000, 'Luh Leakyz Vol. 1', '2026-10-23'), obs('apple:b', 154_000, 'Luh Leakyz Vol. 1', '2026-10-23'), obs('genius:2', undefined, 'Luh Leakyz Vol. 1', '2026-10-23') as any],

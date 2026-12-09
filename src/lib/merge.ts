@@ -266,24 +266,39 @@ export function buildSongs({ observations, deezer, deezerByRecording, appleByRec
   // different songs that share a title: Yeat has a "Last Day" of 4:04 (Alivë, 2021) and another
   // of 2:32 (Luh Leakyz Vol. 1, 2026), and Genius' "Last Day", with no length, joined both, so
   // one of them was missing (December 2026).
+  // Two versions of one song on the same record (Don Toliver's "BANDIT", 2:28 and 3:48 on
+  // "HARDSTONE PSYCHO", main and bonus disc) still join: they are one song.
   const lengthsIn = new Map<string, number[]>();
+  const albumsIn = new Map<string, Set<string>>();
   for (const r of all) {
+    const root = uf.find(r.id);
     const l = lengthOf(r);
-    if (l && !noLength(r)) (lengthsIn.get(uf.find(r.id)) ?? lengthsIn.set(uf.find(r.id), []).get(uf.find(r.id))!).push(l);
+    if (l && !noLength(r)) (lengthsIn.get(root) ?? lengthsIn.set(root, []).get(root)!).push(l);
+    const albums = albumsIn.get(root) ?? albumsIn.set(root, new Set()).get(root)!;
+    albumsOf(r).forEach((x) => albums.add(x));
   }
   const join = (a: string, b: string) => {
     const [ra, rb] = [uf.find(a), uf.find(b)];
     if (ra === rb) return;
     const lengths = [...(lengthsIn.get(ra) ?? []), ...(lengthsIn.get(rb) ?? [])];
+    const albums = new Set([...(albumsIn.get(ra) ?? []), ...(albumsIn.get(rb) ?? [])]);
     uf.union(a, b);
     lengthsIn.delete(ra);
     lengthsIn.delete(rb);
+    albumsIn.delete(ra);
+    albumsIn.delete(rb);
     lengthsIn.set(uf.find(a), lengths);
+    albumsIn.set(uf.find(a), albums);
   };
-  /** Groups whose lengths agree (some length of one is close to some length of the other), or one has none. */
+  /**
+   * Groups that can be one song: their lengths agree (some length of one is close to some length
+   * of the other), one has none, or they are on the same record.
+   */
   const fits = (a: string, b: string) => {
     const [la, lb] = [lengthsIn.get(uf.find(a)) ?? [], lengthsIn.get(uf.find(b)) ?? []];
-    return !la.length || !lb.length || la.some((x) => lb.some((y) => durationsClose(x, y, 6000)));
+    if (!la.length || !lb.length || la.some((x) => lb.some((y) => durationsClose(x, y, 6000)))) return true;
+    const [aa, ab] = [albumsIn.get(uf.find(a)) ?? new Set<string>(), albumsIn.get(uf.find(b)) ?? new Set<string>()];
+    return [...aa].some((x) => ab.has(x));
   };
   const candidates = (r: RecordingAgg) => {
     const mine = artistsOf(r);

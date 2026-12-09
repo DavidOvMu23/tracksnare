@@ -60,7 +60,7 @@ Observations become one song when:
   - the researched artist counts under any of their names ("Ye" / "Kanye West");
   - the Deezer copy's length wins;
   - copies found only on compilations or DJ mixes join without comparing lengths;
-  - copies without a length (Genius, Discogs, a few MusicBrainz recordings) join last: first the song on their own album, and never a song whose lengths disagree with the ones already joined. Otherwise one lengthless copy joined two different songs with the same title (Yeat's "Last Day" of 2021, 4:04, and of 2026, 2:32).
+  - copies without a length (Genius, Discogs, a few MusicBrainz recordings) join last: first the song on their own album, and never a song whose lengths disagree with the ones already joined, unless both are on the same record (two versions of one song, such as a bonus disc's: Don Toliver's "BANDIT", 2:28 and 3:48 on "HARDSTONE PSYCHO"). Otherwise one lengthless copy joined two different songs with the same title (Yeat's "Last Day" of 2021, 4:04, and of 2026, 2:32).
 
 **Generic titles** ("Intro", "Outro", "Interlude", "Skit"…) only join by title when they share a record. Otherwise Drake's 2022 "Intro" merged with 2007 and 2010 mixtape intros and took their date.
 
