@@ -98,6 +98,29 @@ export function sortSongs(songs: Song[], order: PlaylistOrder = DEFAULT_ORDER): 
     cmpText(albumOf(a), albumOf(b)) ||
     (a.trackPos ?? 1e9) - (b.trackPos ?? 1e9) ||
     cmpText(a.title, b.title);
+  if (by === 'date') {
+    // Each record stays together and in its track order, placed at the record's release date
+    // (the date most of its songs share), even if a song came out earlier as a single.
+    const groups = new Map<string, Song[]>();
+    for (const s of songs) {
+      const k = albumOf(s).toLowerCase().trim() || `song:${s.id}`;
+      (groups.get(k) ?? groups.set(k, []).get(k)!).push(s);
+    }
+    const groupDate = new Map<string, string | undefined>();
+    for (const [k, list] of groups) {
+      const n = new Map<string, number>();
+      for (const x of list) if (x.date) n.set(x.date, (n.get(x.date) ?? 0) + 1);
+      groupDate.set(k, [...n].sort((x, y) => y[1] - x[1] || y[0].localeCompare(x[0]))[0]?.[0]);
+    }
+    const keyOf = (s: Song) => albumOf(s).toLowerCase().trim() || `song:${s.id}`;
+    return [...songs].sort((a, b) => {
+      const ka = keyOf(a), kb = keyOf(b);
+      const x = groupDate.get(ka), y = groupDate.get(kb);
+      if (!x || !y) { if (x || y) return x ? -1 : 1; }
+      else if (x !== y) return desc ? y.localeCompare(x) : x.localeCompare(y);
+      return cmpText(ka, kb) || (a.trackPos ?? 1e9) - (b.trackPos ?? 1e9) || cmpText(a.title, b.title);
+    });
+  }
   if (by === 'random') {
     const r = new Map(songs.map((s) => [s, mix(s.id ?? s.title, seed)]));
     return [...songs].sort((a, b) => r.get(a)! - r.get(b)! || cmpText(a.title, b.title));

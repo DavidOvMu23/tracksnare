@@ -263,7 +263,7 @@ const es = {
   part: (i: number) => `Parte ${i}`,
   preparingList: 'Preparando la lista con los nombres exactos de Apple Music…',
   appleNamesMissing: (n: number) => `${n === 1 ? '1 canción no se ha podido' : `${n} canciones no se han podido`} comprobar con su nombre de Apple Music: ${n === 1 ? 'va' : 'van'} con el nombre que tenemos y puede que Soundiiz no ${n === 1 ? 'la encuentre' : 'las encuentre'}.`,
-  appleGone: (n: number) => (n === 1 ? 'Esta canción ya no está en Apple Music (la han quitado), así que no va en la playlist:' : `Estas ${n} canciones ya no están en Apple Music (las han quitado), así que no van en la playlist:`),
+  appleGone: (n: number) => (n === 1 ? 'Apple Music dice que esta canción ya no está o ha cambiado de disco. Va en la playlist igualmente y Soundiiz la buscará por su nombre:' : `Apple Music dice que estas ${n} canciones ya no están o han cambiado de disco. Van en la playlist igualmente y Soundiiz las buscará por su nombre:`),
   cleanToggle: 'Versiones aptas (sin palabrotas)',
   cleanSearching: (d: number, n: number) => `Buscando versiones aptas: ${d} de ${n}…`,
   cleanSummary: (c: number, d: number) =>
@@ -501,7 +501,7 @@ const en: Dict = {
   part: (i) => `Part ${i}`,
   preparingList: 'Preparing the list with Apple Music’s exact names…',
   appleNamesMissing: (n) => `${n === 1 ? '1 song' : `${n} songs`} could not be matched to ${n === 1 ? 'its' : 'their'} Apple Music name: ${n === 1 ? 'it goes' : 'they go'} with the name we have, and Soundiiz may miss ${n === 1 ? 'it' : 'them'}.`,
-  appleGone: (n: number) => (n === 1 ? 'This song is no longer on Apple Music (it was taken down), so it is left out of the playlist:' : `These ${n} songs are no longer on Apple Music (they were taken down), so they are left out of the playlist:`),
+  appleGone: (n: number) => (n === 1 ? 'Apple Music says this song is gone or moved to another record. It stays in the playlist and Soundiiz will look it up by name:' : `Apple Music says these ${n} songs are gone or moved to another record. They stay in the playlist and Soundiiz will look them up by name:`),
   cleanToggle: 'Clean versions (no swearing)',
   cleanSearching: (d, n) => `Looking for clean versions: ${d} of ${n}…`,
   cleanSummary: (c, d) =>

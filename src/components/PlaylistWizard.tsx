@@ -114,7 +114,7 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
   // Apple Music's release date for songs saved without a record date (they went to the end).
   const [dates, setDates] = useState<Map<string, string>>(new Map());
   // Songs whose Apple Music track no longer exists: left out of the file, and said.
-  const [gone, setGone] = useState<Set<string>>(new Set());
+  const [, setGone] = useState<Set<string>>(new Set());
   // Each song's place on its Apple Music record (same-date songs keep the record's order).
   const [pos, setPos] = useState<Map<string, number>>(new Map());
   useEffect(() => {
@@ -123,8 +123,15 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
     setTags(null);
     // Apple's track as it is now (length, date, still there), then the ISRC that fits that track.
     const none = { durationMs: new Map<string, number>(), date: new Map<string, string>(), gone: new Set<string>(), pos: new Map<string, number>() };
-    Promise.all([appleTags(selected, ctrl.signal), appleNow(selected, ctrl.signal).catch((e) => (ctrl.signal.aborted ? Promise.reject(e) : none))])
-      .then(async ([m, now]) => {
+    // appleNow reads the exact track found by appleTags (a song saved with only its album link
+    // had no track number, and its record went in alphabetical order).
+    appleTags(selected, ctrl.signal)
+      .then(async (m) => {
+        const exact = selected.map((s) => {
+          const url = m.get(s.id)?.url;
+          return url && s.apple && !/[?&]i=/.test(s.apple.url) ? { ...s, apple: { ...s.apple, url } } : url && !s.apple ? { ...s, apple: { url } as Song['apple'] } : s;
+        });
+        const now = await appleNow(exact, ctrl.signal).catch((e) => (ctrl.signal.aborted ? Promise.reject(e) : none));
         const o = await originalIsrcs(selected, ctrl.signal, undefined, now.durationMs).catch((e) => (ctrl.signal.aborted ? Promise.reject(e) : new Map<string, string>()));
         // Where we only know Apple's clean copy, check whether the original is there too.
         return [await appleOriginals(selected, m, o, ctrl.signal), o, now] as const;
@@ -138,7 +145,8 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
         // Gone tracks are skipped by the file like the ones only sold on iTunes.
         for (const id of now.gone) {
           const tag = m.get(id);
-          if (tag) m.set(id, { ...tag, unplayable: true });
+          // Apple's flags are not always right: keep the song, without the old track ID, so Soundiiz looks it up by name.
+          if (tag) m.set(id, { ...tag, url: '' });
         }
         setTags(m);
       })
@@ -148,7 +156,6 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
   const ready = !!tags;
   // Songs that go with our spelling (Apple Music's could not be found): said, never hidden.
   const untaggedSongs = tags ? selected.filter((s) => !tags.has(s.id)) : [];
-  const goneSongs = tags ? selected.filter((s) => gone.has(s.id)) : [];
   const untagged = untaggedSongs.length;
   const rows = useMemo(
     () =>
@@ -302,19 +309,6 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
                           </li>
                         ))}
                         {untagged > 12 && <li>…</li>}
-                      </ul>
-                    </div>
-                  )}
-                  {goneSongs.length > 0 && (
-                    <div className="note warn" style={{ marginTop: 6 }}>
-                      {t.appleGone(goneSongs.length)}
-                      <ul className="untagged">
-                        {goneSongs.slice(0, 12).map((s) => (
-                          <li key={s.id}>
-                            {s.title} — {s.artistCredit || s.mainArtists.join(', ')}
-                          </li>
-                        ))}
-                        {goneSongs.length > 12 && <li>…</li>}
                       </ul>
                     </div>
                   )}
