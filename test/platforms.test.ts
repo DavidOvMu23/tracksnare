@@ -15,6 +15,13 @@ describe('matchItunes', () => {
     expect(matchItunes(song, [r('One More Time', 'Daft Punk', 200_000)])).toBeUndefined();
     expect(matchItunes(song, [r('One More Time (Live)')])).toBeUndefined();
   });
+  it("takes Apple's typo (one letter) only with the same length, to the second", () => {
+    const juguete = { baseTitle: 'Juguete de Amor', version: undefined, mainArtists: ['Extrechinato y Tú'], featuredArtists: [], durationMs: 270_760 };
+    expect(matchItunes(juguete, [r('Jugete de Amor', 'Extrechinato y Tu', 270_760)])).toBeTruthy();
+    expect(matchItunes(juguete, [r('Jugete de Amor', 'Extrechinato y Tu', 274_000)])).toBeUndefined();
+    expect(matchItunes({ ...juguete, durationMs: undefined }, [r('Jugete de Amor', 'Extrechinato y Tu', 270_760)], true)).toBeUndefined();
+    expect(matchItunes({ ...song, baseTitle: 'Parte 1' }, [r('Parte 2')])).toBeUndefined();
+  });
   it('needs a known duration to be sure', () => {
     expect(matchItunes({ ...song, durationMs: undefined }, [r('One More Time')])).toBeUndefined();
   });

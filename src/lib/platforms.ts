@@ -1,5 +1,5 @@
 import { fetchJson } from './http';
-import { albumKey, durationsClose, key, parseTitle, sameTitle } from './normalize';
+import { albumKey, durationsClose, key, oneTypo, parseTitle, sameTitle } from './normalize';
 import type { Song } from './types';
 
 /**
@@ -31,7 +31,9 @@ export function matchItunes(song: Wanted, results: ItunesTrack[], allowUnknownDu
     // Only on sale, not on Apple Music: a playlist cannot have it.
     if (r.isStreamable === false) return false;
     const p = parseTitle(r.trackName);
-    if (p.baseKey !== titleKey && !sameTitle(p.base, song.baseTitle)) return false;
+    // A title one letter apart (Apple's "Jugete de Amor") only with the same length, to the second.
+    const typo = oneTypo(p.baseKey, titleKey) && !!song.durationMs && !!r.trackTimeMillis && durationsClose(song.durationMs, r.trackTimeMillis, 1500);
+    if (p.baseKey !== titleKey && !sameTitle(p.base, song.baseTitle) && !typo) return false;
     if ((p.version ? key(p.version) : '') !== versionKey) return false;
     const credit = key(r.artistName);
     if (!artistKeys.some((a) => credit.includes(a))) return false;

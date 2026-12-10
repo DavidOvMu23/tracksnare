@@ -1,4 +1,4 @@
-import { albumKey, key, nameId, parseTitle, sameTitle, splitNames } from './normalize';
+import { albumKey, key, nameId, oneTypo, parseTitle, sameTitle, splitNames } from './normalize';
 import { cleanUrl, itunes, matchItunes, type ItunesTrack } from './platforms';
 import type { Song } from './types';
 import { isProperRelease } from './merge';
@@ -147,7 +147,13 @@ export class AppleIndex {
     // mixtape can differ by seconds from the original that MusicBrainz lists).
     const alt = song.deezer?.durationMs ? { ...song, durationMs: song.deezer.durationMs } : undefined;
     const same = [...(this.byTitle.get(key(song.baseTitle)) ?? []), ...this.censored.filter((t) => sameTitle(parseTitle(t.trackName).base, song.baseTitle))];
-    const hits = same.filter((t) => matchItunes(song, [t], true) || (alt && matchItunes(alt, [t])));
+    let hits = same.filter((t) => matchItunes(song, [t], true) || (alt && matchItunes(alt, [t])));
+    // Apple's typos ("Jugete de Amor"): a title one letter apart, checked for length by matchItunes.
+    if (!hits.length) {
+      const k = key(song.baseTitle);
+      const near = [...this.byTitle].filter(([t]) => oneTypo(t, k)).flatMap(([, l]) => l);
+      hits = near.filter((t) => matchItunes(song, [t]) || (alt && matchItunes(alt, [t])));
+    }
     if (!hits.length) return;
     // The copy on the song's own album first; never a "Various Artists" compilation if avoidable;
     // the original before Apple's clean copy (both have the same names, and taking whichever came
@@ -326,7 +332,7 @@ export async function appleTags(songs: Song[], signal?: AbortSignal): Promise<Ma
         const p = parseTitle(t.trackName);
         return sameTitle(p.base, s.baseTitle) && (p.version ? key(p.version) : '') === (s.version ? key(s.version) : '');
       });
-      const t = same.length === 1 ? same[0] : (same.find((x) => matchItunes(s, [x], true)) as T | undefined);
+      const t = same.length === 1 ? same[0] : ((same.find((x) => matchItunes(s, [x], true)) ?? (same.length ? undefined : tracks.find((x) => matchItunes(s, [x])))) as T | undefined);
       if (t) put(s.id, t);
     }
   }

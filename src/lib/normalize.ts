@@ -29,6 +29,22 @@ export function sameTitle(written: string, title: string): boolean {
   return new RegExp(`^${letters(written).replace(/\*/g, '[a-z0-9]')}$`).test(letters(title));
 }
 
+/**
+ * Two keys one letter apart (added, missing or changed), not a digit ("Parte 1", "Parte 2"):
+ * Apple Music's typos ("Jugete de Amor" for "Juguete de Amor"). Only short of a match: callers
+ * also check the length of the recording.
+ */
+export function oneTypo(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  const da = a.slice(i, a.length - j);
+  const db = b.slice(i, b.length - j);
+  return da.length <= 1 && db.length <= 1 && !/[0-9]/.test(da + db);
+}
+
 /** Like `key` for names, but names in other scripts (トラヴィス・スコット) are kept instead of emptied. */
 export function nameId(s: string): string {
   return key(s) || s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
