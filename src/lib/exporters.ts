@@ -158,11 +158,16 @@ export function playlistRows(
   tags?: Map<string, { url?: string; title: string; artist: string; album: string; explicitness?: string; unplayable?: boolean; isrc?: string; durationMs?: number }>,
   /** Filled with the songs left out, and why: said in the wizard, never silently. */
   leftOut?: { song: Song; why: 'unplayable' | 'same'; as?: string }[],
+  /** Songs placed where another one would go (a remaster where its original goes), by id. */
+  sortAs?: Map<string, Song>,
 ): PlaylistRow[] {
   const seen = new Map<string, string>();
   const ids = songIds(songs);
   const rows: PlaylistRow[] = [];
-  const sorted = sortSongs(songs, order);
+  const proxy = new Map<Song, Song>();
+  const sorted = sortAs?.size
+    ? sortSongs(songs.map((s) => { const p = sortAs.get(s.id); if (!p) return s; proxy.set(p, s); return p; }), order).map((p) => proxy.get(p) ?? p)
+    : sortSongs(songs, order);
   for (const s of sorted) {
     const tag = tags?.get(s.id);
     // Only sold on the iTunes Store, not on Apple Music: no playlist can have it.

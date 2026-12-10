@@ -493,3 +493,73 @@ export async function deadAppleLinks(links: string[], signal?: AbortSignal): Pro
   }
   return new Set(all.filter((id) => !alive.has(id)).flatMap((id) => ids.get(id)!));
 }
+
+/** A remastered record or track on Apple Music ("Remastered 2011", "Remasterizado", "(2015 Remaster)"). */
+export const REMASTER = /\bremaster|\bremasteriza/i;
+
+/**
+ * Each song's remastered track on Apple Music, for a playlist that sounds like the remasters
+ * (it keeps the original's date, so the order does not change). MusicBrainz keeps a remaster as
+ * the same recording, so the search does not have them: they are looked for now, on Apple, among
+ * the remastered records of the songs' artists (a few requests per artist, not one per song).
+ * A song goes with one when Apple has it on a record or track called remastered, by the same
+ * artist, with the same title and version (Apple's "- Remastered 2011" is not a version) and a
+ * length within 20 s. Songs with none keep their track.
+ */
+export async function appleRemasters(songs: Song[], signal?: AbortSignal): Promise<Map<string, AppleTrack>> {
+  const out = new Map<string, AppleTrack>();
+  const ask = <T>(path: string) =>
+    itunes<T>(path, signal, WEEK).catch((e) => {
+      if (signal?.aborted) throw e;
+      return [] as T[];
+    });
+  // The artists of the songs' tracks (Apple's own ids), most songs first.
+  const byId = new Map<string, Song[]>();
+  for (const s of songs) {
+    const id = s.apple?.url ? appleLinkId(s.apple.url) : undefined;
+    if (id && /[?&]i=/.test(s.apple!.url)) (byId.get(id) ?? byId.set(id, []).get(id)!).push(s);
+  }
+  const ids = [...byId.keys()];
+  const artistOf = new Map<string, number>();
+  const songsOf = new Map<number, number>();
+  for (let i = 0; i < ids.length; i += 150) {
+    for (const t of await ask<AppleTrack & { trackId?: number }>(`lookup?id=${ids.slice(i, i + 150).join(',')}`)) {
+      if (!t.trackId || !t.artistId) continue;
+      for (const s of byId.get(String(t.trackId)) ?? []) {
+        artistOf.set(s.id, t.artistId);
+        songsOf.set(t.artistId, (songsOf.get(t.artistId) ?? 0) + 1);
+      }
+    }
+  }
+  const artists = [...songsOf].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([a]) => a);
+  // Their remastered records, then those records' tracks.
+  const tracks = new Map<number, AppleTrack[]>();
+  for (const artist of artists) {
+    const albums = (await ask<AppleTrack & { wrapperType?: string }>(`lookup?id=${artist}&entity=album&limit=200`)).filter(
+      (a) => a.wrapperType === 'collection' && a.collectionId && REMASTER.test(a.collectionName ?? ''),
+    );
+    const list: AppleTrack[] = [];
+    for (let i = 0; i < albums.length; i += 10) {
+      const found = await ask<AppleTrack>(`lookup?id=${albums.slice(i, i + 10).map((a) => a.collectionId).join(',')}&entity=song&limit=200`);
+      list.push(...found.filter((t) => t.wrapperType === 'track' && t.artistId === artist));
+    }
+    // Remastered tracks on ordinary records too ("Song - Remastered 2015" on a compilation).
+    tracks.set(artist, list);
+  }
+  for (const s of songs) {
+    const artist = artistOf.get(s.id);
+    const list = artist ? tracks.get(artist) : undefined;
+    if (!list?.length) continue;
+    const ref = s.durationMs ?? s.deezer?.durationMs;
+    const version = s.version ? key(s.version) : '';
+    const t = originalsFirst(list).find((x) => {
+      if (x.isStreamable === false || !x.trackName || cleanUrl(x.trackViewUrl) === s.apple?.url) return false;
+      const p = parseTitle(x.trackName);
+      if (!(p.baseKey === key(s.baseTitle) || sameTitle(p.base, s.baseTitle))) return false;
+      if ((p.version ? key(p.version) : '') !== version) return false;
+      return !ref || !x.trackTimeMillis || Math.abs(x.trackTimeMillis - ref) <= 20_000;
+    });
+    if (t) out.set(s.id, t);
+  }
+  return out;
+}

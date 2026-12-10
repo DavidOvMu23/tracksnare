@@ -7,7 +7,8 @@ import { getOrder, getPlatforms, setOrder } from '../lib/prefs';
 import { appleOriginals, originalIsrcs } from '../lib/clean';
 import { ACTIVE_PLATFORMS, bandOnly, PLATFORM_LABEL, type Platform, type Song } from '../lib/types';
 import { PlatformLogo } from './PlatformLogo';
-import { appleNow, appleTags, type AppleTags } from '../lib/apple';
+import { appleNow, appleRemasters, appleTags, type AppleTags } from '../lib/apple';
+import { onTrack, withRemasters } from '../lib/remasters';
 
 /**
  * Three steps: what → where → how ("where" is skipped while Apple Music is the only platform).
@@ -43,6 +44,7 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
   );
   // Off by default: each song once, in its original recording (not also live, instrumental…).
   const [versions, setVersions] = useState(false);
+  const [sound, setSound] = useState<'original' | 'remaster'>('original');
   const [order, setOrderState] = useState<PlaylistOrder>(() => ({ ...getOrder(), seed: Math.floor(Math.random() * 1e9) }));
   const changeOrder = (o: PlaylistOrder) => { setOrderState(o); setOrder(o); };
   // The visitor's platforms (chosen on the home page) go first; with only one, step 2 is skipped.
@@ -66,18 +68,27 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
   }, [onClose]);
 
   const roles = useMemo(() => VIEWS.filter((v) => picked.has(v.id as never)).flatMap((v) => v.roles), [picked]);
-  const selected = useMemo(() => {
+  const [matched, selected] = useMemo(() => {
     const f: Filters = { view: 'all', query: '', sort: 'oldest', versions, minConfidence: 'low' };
     // Each Apple Music track once.
     const seen = new Set<string>();
-    const matched = songs.filter((s) => songMatches(s, f, roles));
-    return (versions ? matched : oneEach(matched)).filter((s) => {
+    const all = songs.filter((s) => songMatches(s, f, roles));
+    const chosen = (versions ? all : oneEach(all)).filter((s) => {
       const k = s.apple?.url ?? s.id;
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
     });
+    return [all, chosen] as const;
   }, [songs, roles, versions]);
+  // The sound: the original recordings, or their remasters / re-recordings (Extremoduro's
+  // "versión 2004"). Same songs, same count, same order (each keeps its original's date).
+  const remasters = sound === 'remaster' && !versions;
+  const reRecorded = useMemo(() => (remasters ? withRemasters(selected, matched) : selected), [remasters, selected, matched]);
+  // The songs that go in the file: reRecorded, plus remasters found on Apple Music in step 3.
+  const [fileSongs, setFileSongs] = useState<Song[] | null>(null);
+  const forFile = fileSongs ?? reRecorded;
+  const remastered = remasters ? forFile.filter((s, i) => s !== selected[i]).length : 0;
   // Apple Music's own spelling of each song, for the file the playlist service imports.
   const [tags, setTags] = useState<Map<string, AppleTags> | null>(null);
   const [orig, setOrig] = useState<Map<string, string>>(new Map());
@@ -91,20 +102,34 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
     if (step !== 3) return;
     const ctrl = new AbortController();
     setTags(null);
+    setFileSongs(null);
     // Apple's track as it is now (length, date, still there), then the ISRC that fits that track.
     const none = { durationMs: new Map<string, number>(), date: new Map<string, string>(), gone: new Set<string>(), pos: new Map<string, number>() };
     // appleNow reads the exact track found by appleTags (a song saved with only its album link
     // had no track number, and its record went in alphabetical order).
-    appleTags(selected, ctrl.signal)
+    // Remasters Apple has of the songs with no re-recording in the search (one per song at most).
+    const withApple = remasters
+      ? appleRemasters(reRecorded.filter((s, i) => s === selected[i]), ctrl.signal)
+          .then((found) => reRecorded.map((s) => (found.has(s.id) ? onTrack(s, found.get(s.id)!) : s)))
+          .catch((e) => (ctrl.signal.aborted ? Promise.reject(e) : reRecorded))
+      : Promise.resolve(reRecorded);
+    let list = reRecorded;
+    withApple
+      .then((l) => {
+        list = l;
+        if (!ctrl.signal.aborted) setFileSongs(l);
+        return appleTags(l, ctrl.signal);
+      })
       .then(async (m) => {
-        const exact = selected.map((s) => {
+        const exact = list.map((s) => {
           const url = m.get(s.id)?.url;
           return url && s.apple && !/[?&]i=/.test(s.apple.url) ? { ...s, apple: { ...s.apple, url } } : url && !s.apple ? { ...s, apple: { url } as Song['apple'] } : s;
         });
-        const now = await appleNow(exact, ctrl.signal).catch((e) => (ctrl.signal.aborted ? Promise.reject(e) : none));
-        const o = await originalIsrcs(selected, ctrl.signal, undefined, now.durationMs).catch((e) => (ctrl.signal.aborted ? Promise.reject(e) : new Map<string, string>()));
+        // The originals of the remasters too: their place on their record orders the playlist.
+        const now = await appleNow([...exact, ...selected.filter((s, i) => list[i] !== s)], ctrl.signal).catch((e) => (ctrl.signal.aborted ? Promise.reject(e) : none));
+        const o = await originalIsrcs(list, ctrl.signal, undefined, now.durationMs).catch((e) => (ctrl.signal.aborted ? Promise.reject(e) : new Map<string, string>()));
         // Where we only know Apple's clean copy, check whether the original is there too.
-        return [await appleOriginals(selected, m, o, ctrl.signal), o, now] as const;
+        return [await appleOriginals(list, m, o, ctrl.signal), o, now] as const;
       })
       .then(([m, o, now]) => {
         if (ctrl.signal.aborted) return;
@@ -122,24 +147,33 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
       })
       .catch(() => !ctrl.signal.aborted && setTags(new Map()));
     return () => ctrl.abort();
-  }, [step, selected]);
+  }, [step, selected, reRecorded, remasters]);
   const ready = !!tags;
   // Songs that go with our spelling (Apple Music's could not be found): said, never hidden.
-  const untaggedSongs = tags ? selected.filter((s) => !tags.has(s.id)) : [];
+  const untaggedSongs = tags ? forFile.filter((s) => !tags.has(s.id)) : [];
   const untagged = untaggedSongs.length;
   const [rows, leftOut] = useMemo(() => {
     const out: { song: Song; why: 'unplayable' | 'same'; as?: string }[] = [];
     const r = playlistRows(
-        selected.map((s) => {
+        forFile.map((s) => {
           const d = dates.get(s.id);
           return { ...s, trackPos: pos.get(s.id), ...(orig.has(s.id) && { originalIsrc: orig.get(s.id) }), ...(d && { date: d, year: Number(d.slice(0, 4)) }) };
         }),
       order,
       tags ?? undefined,
       out,
+      // A remaster goes where its original goes: the same order with either sound.
+      new Map(
+        forFile.flatMap((s, i) => {
+          const o = selected[i];
+          if (s === o) return [];
+          const d = dates.get(o.id);
+          return [[s.id, { ...o, trackPos: pos.get(o.id) ?? pos.get(s.id), ...(d && { date: d, year: Number(d.slice(0, 4)) }) }] as const];
+        }),
+      ),
     );
     return [r, out] as const;
-  }, [selected, orig, dates, pos, order, tags]);
+  }, [forFile, selected, orig, dates, pos, order, tags]);
   const parts = useMemo(() => splitParts(rows, SOUNDIIZ_LIMIT), [rows]);
   const behindTheScenes = picked.has('production') || picked.has('writing') || picked.has('more');
   const faithful = picked.size === HEARD.length && HEARD.every((v) => picked.has(v));
@@ -185,6 +219,19 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
               <label className="toggle"><input type="checkbox" checked={versions} onChange={(e) => setVersions(e.target.checked)} /><span className="sw" />{t.includeVersions}</label>
             </div>
+            {!versions && (
+              <>
+                <label className="field">{t.soundLabel}</label>
+                <div className="seg" role="group" aria-label={t.soundLabel}>
+                  {(['original', 'remaster'] as const).map((v) => (
+                    <button key={v} className={sound === v ? 'on' : ''} aria-pressed={sound === v} onClick={() => setSound(v)}>
+                      {v === 'original' ? t.soundOriginal : t.soundRemaster}
+                    </button>
+                  ))}
+                </div>
+                <p className="note" style={{ marginTop: 6 }}>{sound === 'original' ? t.soundOriginalD : t.soundRemasterD}</p>
+              </>
+            )}
             <label className="field">{t.orderLabel}</label>
             <div className="seg" role="group" aria-label={t.orderLabel}>
               {(['date', 'title', 'album', 'artist', 'duration', 'random'] as OrderBy[]).map((by) => (
@@ -246,7 +293,8 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
                 <div>
                   <b>{t.downloadParts(parts.length)}</b>
                   {parts.length > 1 && <div className="note" style={{ marginTop: 6 }}>{t.splitNote(SOUNDIIZ_LIMIT)}</div>}
-                  {!tags && <div className="note" style={{ marginTop: 6 }}>{t.preparingList}</div>}
+                  {!tags && <div className="note" style={{ marginTop: 6 }}>{remasters && !fileSongs ? t.lookingForRemasters : t.preparingList}</div>}
+                  {tags && remasters && <div className="note" style={{ marginTop: 6 }}>{t.remasteredN(remastered, rows.length)}</div>}
                   {tags && untagged > 0 && (
                     <details className="note fold" style={{ marginTop: 6 }}>
                       <summary>{t.appleNamesMissing(untagged)}</summary>
