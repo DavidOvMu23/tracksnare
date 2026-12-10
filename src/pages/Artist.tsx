@@ -43,7 +43,7 @@ function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (
 }
 
 export default function Artist({ mbid }: { mbid: string }) {
-  const { result, progress, error, running, depth, bands, start, retry, setBandsTo, needsChoice, closeChoice, showAlone, saved, shared } = useResearch(mbid);
+  const { result, progress, error, running, depth, bands, start, retry, setBandsTo, needsChoice, closeChoice, showSaved, showAlone, saved, shared } = useResearch(mbid);
   // Adding or removing bands on a finished search (only the new bands are searched).
   const [bandsEdit, setBandsEdit] = useState(false);
   // The bands in the search, shown under the name when asked ("+ 2 bands").
@@ -388,8 +388,8 @@ export default function Artist({ mbid }: { mbid: string }) {
           currentBands={bands}
           offers={picker ? [] : [saved, shared].filter((r): r is ResearchResult => !!r)}
           mine={saved ?? undefined}
-          onKeep={closeChoice}
-          onAlone={showAlone}
+          onKeep={() => { setPicker(null); showSaved(); }}
+          onAlone={() => { setPicker(null); showAlone(); }}
           onPick={(d, withBands, base) => {
             setPicker(null);
             start(d, picker === 'again', withBands, base);
