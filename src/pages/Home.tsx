@@ -174,29 +174,26 @@ export default function Home() {
         )}
 
         {othersShown.length > 0 && (
-          <section>
-            <div className="section-head reveal">
+          // Smaller than the visitor's own artists: a compact list, not cards.
+          <section className="others">
+            <div className="section-head minor reveal">
               <h2>{t.recentlySearched}</h2>
               <span className="count">{String(othersShown.length).padStart(2, '0')}</span>
             </div>
             <p className="section-hint reveal">{t.recentlySearchedHint}</p>
-            <div className="recent-grid">
+            <div className="others-list">
               {othersShown.map((a) => (
                 <a
                   key={a.mbid}
-                  className="card reveal"
+                  className="other reveal"
                   href={`#/artista/${a.mbid}`}
                   onClick={() => rememberPreview(a.mbid, { name: a.name, image: a.image, credit: a.credit })}
-                  onPointerMove={tilt}
-                  onPointerLeave={untilt}
                 >
-                  <Avatar name={a.name} src={a.image} className="card-photo" title={a.credit && `Photo: ${a.credit} (Wikimedia Commons)`} />
-                  <div className="card-text">
-                    <div className="name">{a.name}</div>
-                    <div className="meta">{t.nSongs(a.songs)} · {a.depth === 'quick' ? t.depthQuick : t.depthDeep}</div>
-                    <div className="meta">{t.ago(Date.now() - a.finishedAt)}</div>
-                  </div>
-                  <span className="card-glare" aria-hidden="true" />
+                  <Avatar name={a.name} src={a.image} className="avatar other-photo" title={a.credit && `Photo: ${a.credit} (Wikimedia Commons)`} />
+                  <span className="other-text">
+                    <span className="name">{a.name}</span>
+                    <span className="meta">{t.nSongs(a.songs)} · {a.depth === 'quick' ? t.depthQuick : t.depthDeep} · {t.ago(Date.now() - a.finishedAt)}</span>
+                  </span>
                 </a>
               ))}
             </div>

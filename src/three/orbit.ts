@@ -104,7 +104,14 @@ export function mountOrbit(canvas: HTMLCanvasElement) {
     }
     return bits <= 6;
   };
-  const freePlace = (sig: bigint) => fillOrder.find((p) => !p.cover && !p.near.some((q) => q.cover && alike(q.cover.sig, sig)));
+  // Only as many rings as the covers need (fewer covers than places left rows with one or two
+  // covers): the inner ones, filled evenly. A cover goes next to its twin rather than leave a
+  // hole when no other place is free.
+  let active = RINGS;
+  const freePlace = (sig: bigint) => {
+    const free = fillOrder.filter((p) => p.ring < active && !p.cover);
+    return free.find((p) => !p.near.some((q) => q.cover && alike(q.cover.sig, sig))) ?? free[0];
+  };
   // 8×8 grey fingerprint of a cover: each point brighter or darker than the average.
   const fingerprint = (bmp: ImageBitmap): bigint => {
     try {
@@ -195,6 +202,14 @@ export function mountOrbit(canvas: HTMLCanvasElement) {
       return `${u}#${n}`;
     });
     order = new Map(wanted.map((u, i) => [u, i]));
+    const need = Math.min(RINGS, Math.max(1, Math.ceil(wanted.length / PER_RING)));
+    if (need > active || covers.every((c) => c.place.ring < need)) active = need;
+    // More rings open (more covers found): the waiting covers go in now.
+    if (waiting.length) ready.unshift(...waiting.splice(0));
+    if (loop.calm) for (let n = ready.length; n > 0; n--) {
+      const r = ready.shift()!;
+      addCover(r.url, r.tex, r.sig);
+    }
     for (const c of [...covers]) {
       if (order.has(c.url)) {
         c.leaving = false; // back in the list while shrinking away: grows back

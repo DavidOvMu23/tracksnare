@@ -187,6 +187,18 @@ img.avatar, img.pill-photo, img.card-photo, img.artist-photo { object-position: 
 .section-head .count { color: var(--fg-3); font-size: clamp(20px, 2vw, 28px); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; }
+/* Other visitors' searches: a compact list, below the visitor's own artists in weight. */
+.section-head.minor { margin: 64px 0 6px; }
+.section-head.minor h2 { font-size: clamp(22px, 2.6vw, 32px); }
+.section-head.minor .count { font-size: 16px; }
+.others-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 8px; }
+.others .section-hint { margin: 8px 0 18px; }
+.other { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: inherit; text-decoration: none; min-width: 0; transition: border-color .2s, background .2s; }
+.other:hover { border-color: var(--line-2); background: var(--surface-2); }
+.other-photo { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; object-fit: cover; display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+.other-text { display: flex; flex-direction: column; min-width: 0; }
+.other-text .name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.other-text .meta { color: var(--fg-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card {
   position: relative; display: block; aspect-ratio: 4 / 5; border-radius: 26px; overflow: hidden; text-decoration: none;
   background: var(--surface-2); border: 1px solid var(--line);
@@ -198,6 +210,25 @@ img.avatar, img.pill-photo, img.card-photo, img.artist-photo { object-position: 
 .card:hover { border-color: var(--line-2); transition-duration: .15s, .3s; }
 .card-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 0; font-size: 64px; transition: transform .8s var(--ease); }
 .card:hover .card-photo { transform: scale(1.06); }
+/* No photo: the initials, centred a little above the name. */
+div.card-photo {
+  display: grid; grid-template-rows: 72% 28%; place-items: center; padding: 0; line-height: 1; box-sizing: border-box; overflow: hidden;
+  font-size: 40px; font-weight: 800; letter-spacing: -.03em; color: #fff !important;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, .3);
+  /* A soft light over the artist's colour (set inline). */
+  background-image: linear-gradient(150deg, rgba(255, 255, 255, .2), transparent 50%, rgba(0, 0, 0, .25)) !important;
+}
+/* A record behind the initials: the artist's colour is its label, centred at 36% of the height (the middle of the initials' row). */
+div.card-photo::before {
+  content: ''; position: absolute; z-index: -1; left: 50%; top: 36%; width: 200%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%;
+  background:
+    conic-gradient(from 20deg, transparent, rgba(255, 255, 255, .13) 8%, transparent 18%, transparent 50%, rgba(255, 255, 255, .13) 58%, transparent 68%),
+    repeating-radial-gradient(circle, #121215 0 2px, #1c1c21 2.5px 4px);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 26%, #000 26.4%);
+  mask: radial-gradient(circle closest-side, transparent 0 26%, #000 26.4%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .06);
+}
+div.card-photo { isolation: isolate; }
 .card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(5, 5, 6, .92)); pointer-events: none; }
 .card-text { position: absolute; left: 18px; right: 18px; bottom: 16px; z-index: 1; }
 .card .name { font-size: 24px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; overflow-wrap: anywhere; }
