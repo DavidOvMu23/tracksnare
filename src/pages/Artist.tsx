@@ -152,18 +152,20 @@ export default function Artist({ mbid }: { mbid: string }) {
               {[a.type === 'Group' ? t.group : t.artist, a.country, a.lifeSpan?.begin && t.since(a.lifeSpan.begin.slice(0, 4))].filter(Boolean).join(' · ')}
             </div>
           )}
-          {/* The bands in this search: the title keeps the artist's name alone; "+ 2 bands" opens them. */}
-          {a && bands.length > 0 && (
-            <div className="with-bands">
-              <button className="bands-more" aria-expanded={showBands} onClick={() => setShowBands((x) => !x)}>
-                {showBands ? '−' : '+'} {t.nBands(bands.length)}
-              </button>
-              {showBands && bands.map((id) => {
-                const band = a.identities.find((i) => i.id === id);
-                return band && <a key={id} className="band-chip" href={`#/artista/${id}`}>{band.name}</a>;
-              })}
-            </div>
-          )}
+          {/* The bands in this search, by name under the title (which keeps the artist's alone):
+              two at most, the rest behind "+ N more". */}
+          {a && bands.length > 0 && (() => {
+            const names = bands.map((id) => a.identities.find((i) => i.id === id)).filter((b): b is NonNullable<typeof b> => !!b);
+            const shown = showBands || names.length <= 2 ? names : names.slice(0, 2);
+            return (
+              <div className="with-bands">
+                {shown.map((b) => <a key={b.id} className="band-chip" href={`#/artista/${b.id}`}>+ {b.name}</a>)}
+                {names.length > shown.length && (
+                  <button className="bands-more" onClick={() => setShowBands(true)}>{t.nMore(names.length - shown.length)}</button>
+                )}
+              </div>
+            );
+          })()}
           {photoCredit && (
             <div className="photo-credit">
               {/* CC licences: author, licence (linked) and source; the photo is cropped to fit. */}
