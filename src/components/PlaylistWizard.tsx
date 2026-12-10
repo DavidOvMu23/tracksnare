@@ -1,7 +1,7 @@
 import { ArrowLeft, Check, Copy, Download, ExternalLink, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { download, fileSlug, partTitle, playlistCsv, playlistRows, playlistText, splitParts, type OrderBy, type PlaylistOrder } from '../lib/exporters';
-import { oneEach, songKey, songMatches, VIEWS, type Filters, type View } from '../lib/filters';
+import { oneEach, songMatches, VIEWS, type Filters, type View } from '../lib/filters';
 import { useT, type Dict } from '../lib/i18n';
 import { getOrder, getPlatforms, setOrder } from '../lib/prefs';
 import { appleOriginals, originalIsrcs } from '../lib/clean';
@@ -35,9 +35,11 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
   const names = [artist];
   const artistsLabel = artist;
   const [step, setStep] = useState(1);
-  // What the page shows: from "All", every song on it (the same count); from a tab, that tab.
+  // The songs where the artist is heard: the page's "All" (the same count).
+  const HEARD: Exclude<View, 'all'>[] = ['main', 'featured', ...(hasBandSongs ? (['band'] as const) : [])];
+  // From "All", what it shows; from a tab, that tab.
   const [picked, setPicked] = useState<Set<Exclude<View, 'all'>>>(() =>
-    new Set(initialView === 'all' ? CHOICES.map((c) => c.id) : [initialView as Exclude<View, 'all'>]),
+    new Set(initialView === 'all' ? HEARD : [initialView as Exclude<View, 'all'>]),
   );
   // Off by default: each song once, in its original recording (not also live, instrumental…).
   const [versions, setVersions] = useState(false);
@@ -138,15 +140,9 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
     [selected, orig, dates, pos, order, tags],
   );
   const parts = useMemo(() => splitParts(rows, SOUNDIIZ_LIMIT), [rows]);
-  // Songs on the page ("All") that the choices leave out: the ones they only wrote, produced…
-  const left = useMemo(() => {
-    const f: Filters = { view: 'all', query: '', sort: 'oldest', versions, minConfidence: 'low' };
-    const all = songs.filter((s) => songMatches(s, f));
-    const inside = new Set(selected.map(songKey));
-    return new Set((versions ? all : oneEach(all)).map(songKey).filter((k) => !inside.has(k))).size;
-  }, [songs, selected, versions]);
   const behindTheScenes = picked.has('production') || picked.has('writing') || picked.has('more');
-  const faithful = picked.size === 2 && picked.has('main') && picked.has('featured');
+  const faithful = picked.size === HEARD.length && HEARD.every((v) => picked.has(v));
+  const heardLabels = CHOICES.filter((c) => HEARD.includes(c.id)).map((c) => `«${c.label}»`).join(' + ');
   const platformLabel = PLATFORM_LABEL[platform];
 
   const toggle = (id: Exclude<View, 'all'>) =>
@@ -181,8 +177,8 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
               <p className="faithful on"><Check size={14} strokeWidth={3} />{t.faithfulOn(names.join(t.joinAnd))}</p>
             ) : (
               <p className="faithful">
-                {t.faithfulOff(t.choiceMain, t.choiceFeat)}{' '}
-                <button className="linkish" onClick={() => setPicked(new Set(['main', 'featured']))}>{t.faithfulUse}</button>
+                {t.faithfulOff(heardLabels)}{' '}
+                <button className="linkish" onClick={() => setPicked(new Set(HEARD))}>{t.faithfulUse}</button>
               </p>
             )}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
@@ -211,12 +207,7 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
             <label className="field" htmlFor="pl-name">{t.name}</label>
             <input id="pl-name" className="input" placeholder={defaultName} value={name} onChange={(e) => setName(e.target.value)} maxLength={90} />
             <div className="summary"><b>{rows.length}</b> {t.songsWord}</div>
-            {left > 0 && (
-              <p className="left-out">
-                {t.leftOut(left)}{' '}
-                <button className="linkish" onClick={() => setPicked(new Set(CHOICES.map((c) => c.id)))}>{t.addAll}</button>
-              </p>
-            )}
+
             {behindTheScenes && <div className="note warn">{t.behindTheScenes}</div>}
             <div className="modal-actions">
               <span />

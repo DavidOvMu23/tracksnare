@@ -669,6 +669,3 @@ div.card-photo { isolation: isolate; }
 .option.keep { border-color: var(--accent); }
 .view-more { justify-self: start; margin-top: 4px; font-size: 14px; }
 .view-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13.5px; color: var(--fg-2); }
-
-/* Songs on the page the playlist leaves out (only written, produced…). */
-.left-out { margin: 6px 0 0; font-size: 13px; color: var(--fg-2); }

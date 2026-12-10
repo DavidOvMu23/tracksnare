@@ -118,7 +118,9 @@ describe('filters and playlist export', () => {
   });
   it('filters by view and streaming availability, newest first', () => {
     expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'main' }).map((s) => s.title)).toEqual(['Hit, "Live"']);
-    expect(applyFilters(songs, DEFAULT_FILTERS).map((s) => s.title)).toEqual(['Hit, "Live"', 'Beat']);
+    // "All" = songs where the artist is heard; one they only produced is under "Production".
+    expect(applyFilters(songs, DEFAULT_FILTERS).map((s) => s.title)).toEqual(['Hit, "Live"']);
+    expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'production' }).map((s) => s.title)).toEqual(['Beat']);
     expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'production' }).map((s) => s.title)).toEqual(['Beat']);
   });
   it('writes Soundiiz/TuneMyMusic CSV parts', () => {

@@ -9,7 +9,9 @@ import type { Confidence, Platform, Role, Song } from './types';
 export type View = 'all' | 'main' | 'featured' | 'production' | 'writing' | 'more' | 'band';
 
 export const VIEWS: { id: View; label: string; roles: Role[]; hint: string }[] = [
-  { id: 'all', label: 'Todo', roles: ['main', 'featured', 'vocals', 'group', 'production', 'writing', 'remix', 'engineering', 'instrument', 'band'], hint: 'Todas sus contribuciones' },
+  // The songs where the artist is heard (theirs, collaborations, their bands' songs): the page's
+  // count and the default playlist. What they only wrote, produced or mixed has its own tabs.
+  { id: 'all', label: 'Todo', roles: ['main', 'featured', 'vocals', 'group', 'band'], hint: 'Todas las canciones en las que se le oye' },
   { id: 'main', label: 'Suyas', roles: ['main'], hint: 'Canciones donde es artista principal' },
   { id: 'featured', label: 'Colaboraciones', roles: ['featured', 'vocals'], hint: 'Featurings y voces en canciones de otros' },
   { id: 'production', label: 'Producción', roles: ['production'], hint: 'Canciones que produjo' },
@@ -107,7 +109,7 @@ export function applyFilters(songs: Song[], f: Filters): Song[] {
 
 /** Songs per tab: each song once, unless every recording is shown (`versions`). */
 /** What a song count means (the home page recounts entries saved with an older meaning). */
-export const COUNT_VERSION = 2;
+export const COUNT_VERSION = 3;
 
 /** The number of songs shown for a search: each song once, as "All" counts them. */
 export const shownCount = (songs: Song[]): number => countByView(songs, DEFAULT_FILTERS).all;

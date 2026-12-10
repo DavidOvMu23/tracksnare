@@ -17,7 +17,7 @@ describe('each song once', () => {
   const original = song('Amor castúo', { date: '1989-01-01' });
   const songs = [
     song('Amor castúo (versión 2004)', { baseTitle: 'Amor castúo', version: 'Versión', date: '2004-01-01' }),
-    song('Amor castúo (Instrumental)', { baseTitle: 'Amor castúo', version: 'Instrumental', date: '2011-01-01', roles: ['main', 'writing'] }),
+    song('Amor castúo (Instrumental)', { baseTitle: 'Amor castúo', version: 'Instrumental', date: '2011-01-01', roles: ['band'] }),
     song('Amor castúo', { live: true, version: 'En directo', date: '1997-01-01' }),
     original,
     song('Decidí', { date: '1989-01-01' }),
@@ -35,8 +35,14 @@ describe('each song once', () => {
     expect(applyFilters(songs, { ...DEFAULT_FILTERS, versions: true })).toHaveLength(5);
     expect(countByView(songs, { ...DEFAULT_FILTERS, versions: true }).all).toBe(5);
   });
+  it('"All" holds the songs where the artist is heard, not the ones they only wrote', () => {
+    const written = song('Otra', { roles: ['writing'] });
+    expect(applyFilters([written], DEFAULT_FILTERS)).toHaveLength(0);
+    expect(applyFilters([written], { ...DEFAULT_FILTERS, view: 'writing' })).toHaveLength(1);
+  });
   it('singing on a song of their own band is the band song, not a collaboration', () => {
     const member = song('Sucede', { roles: ['vocals', 'group', 'writing'] });
+    expect(applyFilters([member], DEFAULT_FILTERS)).toHaveLength(1);
     expect(applyFilters([member], { ...DEFAULT_FILTERS, view: 'featured' })).toHaveLength(0);
     expect(applyFilters([member], { ...DEFAULT_FILTERS, view: 'band' })).toHaveLength(1);
     expect(applyFilters([member], { ...DEFAULT_FILTERS, view: 'writing' })).toHaveLength(1);

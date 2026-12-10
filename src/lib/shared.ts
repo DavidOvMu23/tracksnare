@@ -238,5 +238,6 @@ export function sanitizeResult(raw: unknown, mbid: string, maxVersion: number): 
 }
 
 /** Songs counted on the home page: on Apple Music, not band songs kept apart. */
-/** Songs on Apple Music, each once (as the artist page's "All" counts them). */
-export const countShown = (r: ResearchResult) => new Set(r.songs.filter((s) => s.onStreaming && s.apple && !s.roles.every((x) => x === 'band')).map(songKey)).size;
+/** Songs on Apple Music where the artist is heard, each once (as the artist page's "All" counts them). */
+const HEARD: Role[] = ['main', 'featured', 'vocals', 'group'];
+export const countShown = (r: ResearchResult) => new Set(r.songs.filter((s) => s.onStreaming && s.apple && s.roles.some((x) => HEARD.includes(x))).map(songKey)).size;
