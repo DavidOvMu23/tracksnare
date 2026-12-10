@@ -4,7 +4,7 @@
  * create the playlist on Apple Music. Also the playlist order (`sortSongs`) and splitting into
  * parts of 200 songs (Soundiiz's free limit).
  */
-import { formatDuration, key } from './normalize';
+import { albumKey, formatDuration, key } from './normalize';
 import { isLive, songIds } from './songKey';
 import { dict, getLang, tx, type Lang } from './i18n';
 import { SOURCE_LABEL, type ResearchResult, type Song } from './types';
@@ -109,9 +109,18 @@ export function sortSongs(songs: Song[], order: PlaylistOrder = DEFAULT_ORDER): 
     }
     const groupDate = new Map<string, string | undefined>();
     for (const [k, list] of groups) {
+      // The record's first release under that name, from any of its songs ("Rock transgresivo",
+      // 1989: MusicBrainz dates most of its songs by the 1994 reissue, and the record went after
+      // 1993's "¿Dónde están mis amigos?"). A song released earlier as a single does not count:
+      // only releases called like the record.
+      const name = albumKey(k);
+      const first = list
+        .flatMap((x) => x.releases.filter((r) => r.date && albumKey(r.title) === name).map((r) => r.date!))
+        .sort()[0];
       const n = new Map<string, number>();
       for (const x of list) if (x.date) n.set(x.date, (n.get(x.date) ?? 0) + 1);
-      groupDate.set(k, [...n].sort((x, y) => y[1] - x[1] || y[0].localeCompare(x[0]))[0]?.[0]);
+      const most = [...n].sort((x, y) => y[1] - x[1] || y[0].localeCompare(x[0]))[0]?.[0];
+      groupDate.set(k, first && (!most || first < most) ? first : most);
     }
     const keyOf = (s: Song) => albumOf(s).toLowerCase().trim() || `song:${s.id}`;
     return [...songs].sort((a, b) => {

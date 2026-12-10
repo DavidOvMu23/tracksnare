@@ -37,3 +37,22 @@ describe('remastered sound', () => {
     expect(a).toEqual([decidi.apple!.url, papel.apple!.url]);
   });
 });
+
+import { sortSongs } from '../src/lib/exporters';
+describe('order by date', () => {
+  it('a record goes at its first release, even when most of its songs are dated by a reissue', () => {
+    const rel = (title: string, date: string) => ({ id: `${title}${date}`, title, date, secondary: [] });
+    const rt = (title: string, date: string, extra = false) => ({
+      ...song(title, { date, apple: apple(title.length + 100, 'Rock Transgresivo') }),
+      releases: [rel('Rock transgresivo', '1994-08-26'), ...(extra ? [rel('Rock Transgresivo', '1989-01-01')] : [])],
+    });
+    const a = rt('Romperás', '1994-08-26');
+    const b = rt('La hoguera', '1994-08-26');
+    const c = rt('Jesucristo García', '1989-01-01', true);
+    const somos = { ...song('Desidia', { date: '1991', apple: apple(900, 'Somos Unos Ánimales') }), releases: [rel('Somos unos animales', '1991')] };
+    const amigos = { ...song('Sin dios ni amo', { date: '1993-09-17', apple: apple(901, 'Dónde Están Mis Amigos') }), releases: [rel('¿Dónde están mis amigos?', '1993-09-17')] };
+    const order = sortSongs([amigos, somos, a, b, c], { by: 'date', desc: false }).map((s) => s.title);
+    expect(order.slice(0, 3).sort()).toEqual(['Jesucristo García', 'La hoguera', 'Romperás']);
+    expect(order.slice(3)).toEqual(['Desidia', 'Sin dios ni amo']);
+  });
+});
