@@ -7,12 +7,13 @@ import { loadResult, recentArtists, rememberArtist, saveResult } from './store';
 import { SHARED_FRESH_MS } from './shared';
 import { loadShared, shareResult } from './sharedClient';
 import { artistOnly, combine } from './bands';
-import { bandOnly, type Depth, type Progress, type ResearchResult } from './types';
-import { onMyPlatforms } from './filters';
+import type { Depth, Progress, ResearchResult } from './types';
+import { COUNT_VERSION, countOn } from './filters';
 
-/** Recent artists on the home page, with the same count as the list (songs on the user's platforms). */
+/** Recent artists on the home page, with the same count as the artist page ("All", on the user's platforms). */
+const countFor = (r: ResearchResult) => countOn(r, getPlatforms());
 const remember = (r: ResearchResult) =>
-  rememberArtist({ mbid: r.artist.mbid, name: r.artist.name, image: r.artist.image, songs: r.songs.filter((s) => !bandOnly(s) && onMyPlatforms(s, getPlatforms(), r.checked)).length });
+  rememberArtist({ mbid: r.artist.mbid, name: r.artist.name, image: r.artist.image, songs: countFor(r), counted: COUNT_VERSION });
 
 // A week: new music comes out every Friday (and the HTTP cache lasts a week too).
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;

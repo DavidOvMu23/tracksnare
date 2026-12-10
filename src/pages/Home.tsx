@@ -11,8 +11,9 @@ import { apiStatus } from '../lib/extra-sources';
 import { useT } from '../lib/i18n';
 import { Avatar } from '../components/Cover';
 import SearchBox from '../components/SearchBox';
-import { deleteResult, forgetArtist, recentArtists, savedArtists, type RecentArtist } from '../lib/store';
+import { deleteResult, forgetArtist, loadResult, RECENT_COUNT_VERSION, recentArtists, recountArtist, savedArtists, type RecentArtist } from '../lib/store';
 import { recentShared } from '../lib/sharedClient';
+import { getPlatforms } from '../lib/prefs';
 import type { SharedSummary } from '../lib/shared';
 import { rememberPreview } from '../lib/preview';
 
@@ -30,6 +31,20 @@ export default function Home() {
         .filter((a) => done.includes(a.mbid))
         .map((a) => (a.image && /dzcdn\.net/.test(a.image) ? { ...a, image: undefined } : a));
       setRecent(list);
+      // Counts saved by older versions counted every recording: counted again, as the artist page does.
+      // (Loaded only then: the home page does not load the search code.)
+      const old = list.filter((x) => x.counted !== RECENT_COUNT_VERSION);
+      if (old.length) {
+        void import('../lib/filters').then(async ({ countOn, COUNT_VERSION }) => {
+          for (const a of old) {
+            const r = await loadResult(a.mbid);
+            if (!r || ctrl.signal.aborted) continue;
+            const songs = countOn(r, getPlatforms());
+            recountArtist(a.mbid, songs, COUNT_VERSION);
+            setRecent((l) => l.map((x) => (x.mbid === a.mbid ? { ...x, songs } : x)));
+          }
+        });
+      }
       // All of them at once (a few requests), and at once on later visits (remembered).
       photosByMbids(
         list.filter((x) => !x.image || /wikimedia\.org/.test(x.image)).map((x) => x.mbid),

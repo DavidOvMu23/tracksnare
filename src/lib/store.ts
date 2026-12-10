@@ -29,11 +29,16 @@ export async function savedArtists(): Promise<string[]> {
   return ((await keys(results).catch(() => [])) as string[]).map(String);
 }
 
+/** filters.ts's COUNT_VERSION, here so the home page knows it without loading the search code. */
+export const RECENT_COUNT_VERSION = 2;
+
 export interface RecentArtist {
   mbid: string;
   name: string;
   image?: string;
   songs?: number;
+  /** COUNT_VERSION (filters.ts, = RECENT_COUNT_VERSION) of `songs` (missing: counted recordings, before 2026-12). */
+  counted?: number;
 }
 
 export function recentArtists(): RecentArtist[] {
@@ -47,6 +52,11 @@ export function recentArtists(): RecentArtist[] {
 export function rememberArtist(a: RecentArtist) {
   const list = [a, ...recentArtists().filter((x) => x.mbid !== a.mbid)].slice(0, 8);
   localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+}
+
+/** A new song count for an artist on the list, in place. */
+export function recountArtist(mbid: string, songs: number, counted: number) {
+  localStorage.setItem(RECENT_KEY, JSON.stringify(recentArtists().map((x) => (x.mbid === mbid ? { ...x, songs, counted } : x))));
 }
 
 export function forgetArtist(mbid: string) {

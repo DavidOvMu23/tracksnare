@@ -7,6 +7,7 @@
  * field (known fields only, bounded text and lists, links only to known https hosts). It runs on
  * the server before saving and again in the browser after downloading.
  */
+import { songKey } from './songKey.ts';
 import type { ArtistInfo, Credit, Depth, Evidence, Identity, Platform, PlatformLinks, Release, ResearchResult, Role, Song, Source } from './types.ts';
 
 /** A search older than this is offered, not used straight away (same week as saved searches). */
@@ -237,4 +238,5 @@ export function sanitizeResult(raw: unknown, mbid: string, maxVersion: number): 
 }
 
 /** Songs counted on the home page: on Apple Music, not band songs kept apart. */
-export const countShown = (r: ResearchResult) => r.songs.filter((s) => s.onStreaming && s.apple && !s.roles.every((x) => x === 'band')).length;
+/** Songs on Apple Music, each once (as the artist page's "All" counts them). */
+export const countShown = (r: ResearchResult) => new Set(r.songs.filter((s) => s.onStreaming && s.apple && !s.roles.every((x) => x === 'band')).map(songKey)).size;

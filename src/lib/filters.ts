@@ -1,5 +1,8 @@
 import { confidenceAtLeast, isProperRelease } from './merge';
-import { fold, key } from './normalize';
+import { fold } from './normalize';
+import { songKey } from './songKey';
+
+export { songKey };
 import type { Confidence, Platform, Role, Song } from './types';
 
 /** The simple view the user picks with one tap. */
@@ -74,17 +77,6 @@ export function sortSongs(songs: Song[], sort: Sort): Song[] {
   });
 }
 
-/**
- * The same song in another recording shares this key: the studio original, its live version,
- * its instrumental and a re-recording ("Amor castúo", "… [En directo]", "… (versión 2004)").
- * Same title (without the parts in brackets) by the same main artist.
- */
-export function songKey(s: Song): string {
-  const title = s.baseTitle || s.title;
-  const bare = key(title.replace(/\s*[([][^)\]]*[)\]]/g, ' ')) || key(title);
-  return `${bare}|${key(s.mainArtists[0] ?? s.artistCredit)}`;
-}
-
 /** How far a recording is from the original: studio, not live, not instrumental, on its own record. */
 const farness = (s: Song) =>
   (s.flags.live ? 4 : 0) + (s.version ? 2 : 0) + (s.flags.compilationOnly ? 1 : 0) + (s.flags.unofficial ? 1 : 0);
@@ -114,6 +106,16 @@ export function applyFilters(songs: Song[], f: Filters): Song[] {
 }
 
 /** Songs per tab: each song once, unless every recording is shown (`versions`). */
+/** What a song count means (the home page recounts entries saved with an older meaning). */
+export const COUNT_VERSION = 2;
+
+/** The number of songs shown for a search: each song once, as "All" counts them. */
+export const shownCount = (songs: Song[]): number => countByView(songs, DEFAULT_FILTERS).all;
+
+/** Every count of a search's songs on the visitor's platforms (the home page's list too). */
+export const countOn = (r: { songs: Song[]; checked?: Platform[] }, mine: Platform[]): number =>
+  shownCount(r.songs.filter((s) => onMyPlatforms(s, mine, r.checked)));
+
 export function countByView(songs: Song[], f: Filters): Record<View, number> {
   const out = {} as Record<View, number>;
   for (const v of VIEWS) {
