@@ -131,6 +131,17 @@ describe('filters and playlist export', () => {
     expect(row).toMatch(/^"Hit, ""Live""",Mac Miller,Album,USAAA2000001,,,(\d+s)?,,,$/);
     expect(splitParts([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
   });
+  it('keeps a live version apart from the studio one, before and after Apple Music names them', () => {
+    const base = songs.find((x) => x.title === 'Beat')!;
+    const studio = { ...base, id: 'g1', title: 'Guerrero', baseTitle: 'Guerrero', version: undefined, mainArtists: ['Robe'], apple: { url: 'https://music.apple.com/es/album/x/1?i=1' } };
+    const live = { ...studio, id: 'g2', version: 'En directo', apple: { url: 'https://music.apple.com/es/album/y/2?i=2' } };
+    const twin = { ...studio, id: 'g3', apple: { url: 'https://music.apple.com/es/album/z/3?i=3' } };
+    // The studio song on two records (two Apple links) still goes once; the live one is another song.
+    expect(playlistRows([studio, live, twin])).toHaveLength(2);
+    // Apple's names (here the same title for both) do not change the count.
+    const tags = new Map([['g1', { title: 'Guerrero', artist: 'Robe', album: 'A' }], ['g2', { title: 'Guerrero', artist: 'Robe', album: 'B' }], ['g3', { title: 'Guerrero', artist: 'Robe', album: 'C' }]]);
+    expect(playlistRows([studio, live, twin], undefined, tags)).toHaveLength(2);
+  });
 });
 
 describe('streaming links from MusicBrainz', () => {

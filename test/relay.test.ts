@@ -82,6 +82,29 @@ describe('relay (browser)', () => {
       vi.useRealTimers();
     }
   });
+  it('what the visitor types is retried at once when the source is busy, without pausing the rest', async () => {
+    // Its own lane (genius): the waits are in fake time.
+    vi.useFakeTimers();
+    try {
+      let refusals = 3;
+      vi.stubGlobal('fetch', async () => (refusals-- > 0 ? answer({ error: 'busy' }, 503) : answer({ ok: true })));
+      let done = false;
+      const p = fetchJson('https://example.org/suggest?q=robe', { lane: 'genius', urgent: true }).finally(() => (done = true));
+      // Three refusals: under a second each (a search request would wait 1.5 + 3 + 6 s).
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(done).toBe(true);
+      expect(await p).toEqual({ ok: true });
+      // The lane is not paused for the requests that come next.
+      vi.stubGlobal('fetch', async () => answer({ next: true }));
+      let next = false;
+      const q = fetchJson('https://example.org/other', { lane: 'genius' }).finally(() => (next = true));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(next).toBe(true);
+      expect(await q).toEqual({ next: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('a real "not found" from the relay is an answer, not a failure', async () => {
     const failed = vi.fn();
     vi.stubGlobal('fetch', async () => answer({ error: 'Not Found' }, 404, { 'x-tracksnare-proxy': '1' }));

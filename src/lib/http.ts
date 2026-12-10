@@ -83,7 +83,8 @@ async function pump(lane: Lane) {
         continue;
       }
       // A rate-limit pause can arrive while waiting: check again after each sleep.
-      const wait = Math.max(lane.last + lane.gap, lane.pauseUntil) - Date.now();
+      // A pause asked for the search's requests does not hold back what the visitor types.
+      const wait = Math.max(lane.last + lane.gap, lane.waiting[0].urgent ? 0 : lane.pauseUntil) - Date.now();
       if (wait > 0) {
         await sleep(Math.min(wait, 250));
         continue;
@@ -244,6 +245,12 @@ export function fetchJson<T = any>(url: string, opts: FetchOptions): Promise<T |
       if (opts.notFound?.includes(res.status) || res.status === 404) return null;
       if ((res.status === 503 || res.status === 429 || res.status >= 500) && attempt < 6) {
         const ra = Number(res.headers.get('retry-after'));
+        // What the visitor is typing: again after what the source asks (about a second), never
+        // longer, and without pausing everything else (MusicBrainz sheds searches when busy).
+        if (opts.urgent) {
+          await sleep(Math.min(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 800, 1500));
+          continue;
+        }
         const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 1500 * 2 ** Math.min(attempt, 4);
         if (wait > MAX_WAIT) {
           lanes[opts.lane].blockedUntil = Date.now() + wait;

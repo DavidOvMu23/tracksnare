@@ -46,6 +46,8 @@ export default function Artist({ mbid }: { mbid: string }) {
   const { result, progress, error, running, depth, bands, start, retry, setBandsTo, needsChoice, closeChoice, showAlone, saved, shared } = useResearch(mbid);
   // Adding or removing bands on a finished search (only the new bands are searched).
   const [bandsEdit, setBandsEdit] = useState(false);
+  // The bands in the search, shown under the name when asked ("+ 2 bands").
+  const [showBands, setShowBands] = useState(false);
   // Level picker: before a new search, for "Search again" (fresh) and to update an old result.
   const [picker, setPicker] = useState<'again' | 'update' | null>(null);
   const t = useT();
@@ -150,6 +152,18 @@ export default function Artist({ mbid }: { mbid: string }) {
               {[a.type === 'Group' ? t.group : t.artist, a.country, a.lifeSpan?.begin && t.since(a.lifeSpan.begin.slice(0, 4))].filter(Boolean).join(' · ')}
             </div>
           )}
+          {/* The bands in this search: the title keeps the artist's name alone; "+ 2 bands" opens them. */}
+          {a && bands.length > 0 && (
+            <div className="with-bands">
+              <button className="bands-more" aria-expanded={showBands} onClick={() => setShowBands((x) => !x)}>
+                {showBands ? '−' : '+'} {t.nBands(bands.length)}
+              </button>
+              {showBands && bands.map((id) => {
+                const band = a.identities.find((i) => i.id === id);
+                return band && <a key={id} className="band-chip" href={`#/artista/${id}`}>{band.name}</a>;
+              })}
+            </div>
+          )}
           {photoCredit && (
             <div className="photo-credit">
               {/* CC licences: author, licence (linked) and source; the photo is cropped to fit. */}
@@ -236,9 +250,6 @@ export default function Artist({ mbid }: { mbid: string }) {
               )}
               {!running && result?.sharedFrom && (
                 <span className="took" title={t.sharedNoteHint}>· {t.sharedNote(t.ago(Date.now() - result.sharedFrom))}</span>
-              )}
-              {bands.length > 0 && result && (
-                <span className="took">· {t.bandsWith(listJoin(bands.map((id) => result.artist.identities.find((i) => i.id === id)?.name ?? '').filter(Boolean)))}</span>
               )}
               {!running && result?.finishedAt && result.artist.identities.some((i) => i.kind === 'group') && (
                 <button className="bands-edit" onClick={() => setBandsEdit(true)}><Users size={14} /> {t.bandsButton}</button>

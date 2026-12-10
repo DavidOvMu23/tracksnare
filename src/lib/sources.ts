@@ -15,8 +15,10 @@ const DZ = 'https://api.deezer.com';
 let relay = typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
 export const mb = <T = any>(path: string, signal?: AbortSignal, ttlMs?: number, urgent?: boolean) => {
   const query = `${path}${path.includes('?') ? '&' : '?'}fmt=json`;
-  const via = relay && !urgent ? `/api/musicbrainz/${query}${wantsFresh() ? '&fresh=1' : ''}` : undefined;
-  return fetchJson<T>(`${MB}/${query}`, { lane: 'musicbrainz', signal, ttlMs, urgent, via, onViaFailed: () => (relay = false) });
+  // Suggestions too: a name someone already typed comes from Cloudflare's shared cache at once.
+  // Only the search's own requests turn the relay off for the rest of the visit.
+  const via = relay ? `/api/musicbrainz/${query}${wantsFresh() && !urgent ? '&fresh=1' : ''}` : undefined;
+  return fetchJson<T>(`${MB}/${query}`, { lane: 'musicbrainz', signal, ttlMs, urgent, via, onViaFailed: urgent ? undefined : () => (relay = false) });
 };
 
 export const dz = <T = any>(path: string, signal?: AbortSignal, ttlMs?: number, urgent?: boolean) =>

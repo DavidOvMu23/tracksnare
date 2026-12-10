@@ -262,6 +262,12 @@ div.card-photo { isolation: isolate; }
 .stage-fallback { position: absolute; right: var(--gutter); top: 50%; transform: translateY(-50%); }
 .artist-photo { width: clamp(200px, 28vw, 380px); height: clamp(200px, 28vw, 380px); border-radius: 50%; object-fit: cover; font-size: 80px; box-shadow: 0 0 0 2px var(--accent); }
 .facts { margin-top: 14px; color: var(--fg-2); font-size: 16px; }
+/* The bands added to the search, under the name. */
+.with-bands { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.bands-more { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.bands-more:hover { background: rgba(200, 255, 61, .08); }
+.band-chip { padding: 5px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); color: var(--fg); font-size: 14px; font-weight: 600; text-decoration: none; }
+.band-chip:hover { border-color: var(--line-2); }
 /* One row of numbers (they only wrap on narrow phones): size and gaps shrink to fit five. */
 .stats { display: flex; flex-wrap: nowrap; gap: 14px clamp(16px, 2.2vw, 34px); margin-top: 30px; }
 .stat { display: flex; flex-direction: column; min-width: 0; }

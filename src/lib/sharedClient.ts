@@ -68,6 +68,10 @@ export async function loadShared(mbid: string, signal?: AbortSignal): Promise<Re
   }
 }
 
+/** recentShared, asked once per visit (the search box's instant suggestions). */
+let recentOnce: Promise<SharedSummary[]> | undefined;
+export const recentSharedOnce = () => (recentOnce ??= recentShared());
+
 /** The searches anyone finished lately, newest first (home page). */
 export async function recentShared(signal?: AbortSignal): Promise<SharedSummary[]> {
   try {

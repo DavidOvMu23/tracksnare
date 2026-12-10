@@ -165,10 +165,15 @@ export function playlistRows(
     if (tag?.unplayable) continue;
     const artist = tag?.artist ?? artistOf(s);
     const title = tag?.title ?? s.title;
-    const k = s.apple?.url ?? `${key(title)}|${key(artist)}`;
-    if (seen.has(k) || seen.has(`${key(title)}|${key(artist)}`)) continue;
+    // The same song twice (same title, version and artist) goes once; a live or remixed version
+    // is another song (with "include live and remixes" on, it was dropped next to the studio
+    // one, and came back with Apple's titles: 194 songs before download, 202 after, for Robe).
+    // The version is ours on both steps, so the count does not change once Apple's names arrive.
+    const same = `${key(title)}|${key(s.version ?? '')}|${key(artist)}`;
+    const k = s.apple?.url ?? same;
+    if (seen.has(k) || seen.has(same)) continue;
     seen.add(k);
-    seen.add(`${key(title)}|${key(artist)}`);
+    seen.add(same);
     rows.push({ title, artist, album: tag?.album ?? s.album?.title ?? '', isrc: tag?.isrc ?? isrcFor(s, tag?.explicitness === 'cleaned'), durationMs: tag?.durationMs ?? s.deezer?.durationMs ?? s.durationMs, appleUrl: tag?.url ?? s.apple?.url });
   }
   return rows;
