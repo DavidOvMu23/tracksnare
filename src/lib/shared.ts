@@ -241,6 +241,6 @@ export function sanitizeResult(raw: unknown, mbid: string, maxVersion: number): 
 
 /** Songs on Apple Music where the artist is heard, each once (as the artist page's "All" counts them). */
 /** Raise it whenever countShown counts otherwise (or songKey groups otherwise): the server recounts its list. */
-export const SHARED_COUNT = 2;
+export const SHARED_COUNT = 3;
 const HEARD: Role[] = ['main', 'featured', 'vocals', 'group'];
 export const countShown = (r: ResearchResult) => songTotal(r.songs.filter((s) => s.onStreaming && s.apple && s.roles.some((x) => HEARD.includes(x))));

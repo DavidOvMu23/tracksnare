@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyFilters, countByView, DEFAULT_FILTERS, foundCount, oneEach, songKey } from '../src/lib/filters';
 import type { Credit, Role, Song } from '../src/lib/types';
+import { playlistRows } from '../src/lib/exporters';
 
 const credit = (role: Role): Credit => ({ role, label: role, credited: true, evidence: [{ source: 'musicbrainz', detail: '', scope: 'track' }], confidence: 'high' });
 let n = 0;
@@ -9,7 +10,7 @@ const song = (title: string, o: Partial<Song> & { live?: boolean; compilation?: 
   const roles = o.roles ?? ['main'];
   return {
     id: `s${++n}`, title, baseTitle: o.baseTitle ?? title, version: o.version, artistCredit: 'Extremoduro', mainArtists: ['Extremoduro'], featuredArtists: [],
-    durationMs: o.durationMs, date: o.date, album: o.album, releases: [], isrcs: [], recordingIds: [], credits: roles.map(credit), roles, confidence: 'high', sources: ['musicbrainz'], onStreaming: true,
+    durationMs: o.durationMs, date: o.date, album: o.album, releases: [], isrcs: [], recordingIds: [], credits: roles.map(credit), roles, confidence: 'high', sources: ['musicbrainz'], onStreaming: true, apple: o.apple,
     flags: { live: !!o.live, soundtrack: false, mixtape: false, unofficial: false, compilationOnly: !!o.compilation },
   };
 };
@@ -76,6 +77,18 @@ describe('each song once', () => {
     const p1 = song('Parte 1', { date: '2001-01-01', durationMs: ms(3, 0) });
     const p2 = song('Parte 2', { date: '2001-01-01', durationMs: ms(3, 0) });
     expect(countByView([a, b, p1, p2], DEFAULT_FILTERS).all).toBe(4);
+  });
+  it('the page counts exactly what the playlist file holds', () => {
+    const apple = (i: number) => ({ url: `https://music.apple.com/es/album/x/1?i=${i}`, title: 't', artist: 'Extremoduro' }) as Song['apple'];
+    const introA = song('Intro', { date: '2015-01-01', durationMs: ms(1, 20), apple: apple(1) });
+    const introB = song('Intro', { date: '2019-01-01', durationMs: ms(3, 5), apple: apple(2) });
+    // Two recordings MusicBrainz keeps apart that are one Apple Music track.
+    const a = song('Golfa', { date: '1998-01-01', durationMs: ms(5, 43), apple: apple(3) });
+    const b = song('Golfa del 98', { date: '2004-01-01', durationMs: ms(5, 43), apple: apple(3) });
+    const all = [introA, introB, a, b];
+    const count = countByView(all, DEFAULT_FILTERS).all;
+    expect(count).toBe(3);
+    expect(playlistRows(oneEach(all))).toHaveLength(count);
   });
   it('a live take is known by its title or album too, and never shown instead of the studio one', () => {
     const studio = song('Cartas desde Gaia', { date: '2016-01-01', durationMs: ms(4, 3) });

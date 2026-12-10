@@ -8,7 +8,7 @@ import type { Song } from './types.ts';
  * studio originals of clearly different length: two songs that share a title ("Intro" on two
  * records). No other imports: the server counts shared searches with it too.
  */
-export type Recording = Pick<Song, 'title' | 'baseTitle' | 'mainArtists' | 'artistCredit' | 'version' | 'flags' | 'durationMs' | 'date' | 'album'>;
+export type Recording = Pick<Song, 'title' | 'baseTitle' | 'mainArtists' | 'artistCredit' | 'version' | 'flags' | 'durationMs' | 'date' | 'album'> & { apple?: { url: string } };
 
 /** Title (without the parts in brackets) and main artist. */
 export function songKey(s: Pick<Song, 'title' | 'baseTitle' | 'mainArtists' | 'artistCredit'>): string {
@@ -69,7 +69,30 @@ export function songIds<T extends Recording>(songs: T[]): Map<T, string> {
     // Other takes go with the first (earliest) original: which one they were is not known.
     for (const s of list) if (!out.has(s)) out.set(s, lengths[0]?.id ?? k);
   }
-  return out;
+  return oneTrackOneSong(out);
+}
+
+/**
+ * Recordings that are the same Apple Music track are one song: a playlist can only have that
+ * track once, so the page counts it once too (the count is what the playlist file holds).
+ */
+function oneTrackOneSong<T extends Recording>(ids: Map<T, string>): Map<T, string> {
+  const parent = new Map<string, string>();
+  const root = (k: string): string => {
+    let r = k;
+    while (parent.has(r)) r = parent.get(r)!;
+    return r;
+  };
+  const byTrack = new Map<string, string>();
+  for (const [s, id] of ids) {
+    const url = s.apple?.url;
+    if (!url) continue;
+    const other = byTrack.get(url);
+    if (!other) byTrack.set(url, id);
+    else if (root(other) !== root(id)) parent.set(root(id), root(other));
+  }
+  if (!parent.size) return ids;
+  return new Map([...ids].map(([s, id]) => [s, root(id)]));
 }
 
 const ARTICLE = /^\s*(el|la|los|las|lo|the|a|an)\s+/i;

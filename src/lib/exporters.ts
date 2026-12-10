@@ -5,6 +5,7 @@
  * parts of 200 songs (Soundiiz's free limit).
  */
 import { formatDuration, key } from './normalize';
+import { isLive, songIds } from './songKey';
 import { dict, getLang, tx, type Lang } from './i18n';
 import { SOURCE_LABEL, type ResearchResult, type Song } from './types';
 
@@ -159,6 +160,7 @@ export function playlistRows(
   leftOut?: { song: Song; why: 'unplayable' | 'same'; as?: string }[],
 ): PlaylistRow[] {
   const seen = new Map<string, string>();
+  const ids = songIds(songs);
   const rows: PlaylistRow[] = [];
   const sorted = sortSongs(songs, order);
   for (const s of sorted) {
@@ -174,13 +176,17 @@ export function playlistRows(
     // is another song (with "include live and remixes" on, it was dropped next to the studio
     // one, and came back with Apple's titles: 194 songs before download, 202 after, for Robe).
     // The version is ours on both steps, so the count does not change once Apple's names arrive.
-    const same = `${key(title)}|${key(s.version ?? '')}|${key(artist)}`;
-    const k = s.apple?.url ?? same;
-    if (seen.has(k) || seen.has(same)) {
-      leftOut?.push({ song: s, why: 'same', as: seen.get(k) ?? seen.get(same) });
+    // Each Apple Music track once, and each song once per take (the studio song on two records
+    // goes once; its live version is another). Grouped as the page groups them (songIds), never
+    // by Apple's names: two different songs called "Intro" both go, as the page counts them.
+    const same = `song:${ids.get(s)}|${key(s.version ?? '')}|${isLive(s) ? 'live' : ''}`;
+    const track = tag?.url || s.apple?.url;
+    const dup = (track && seen.get(track)) || seen.get(same);
+    if (dup) {
+      leftOut?.push({ song: s, why: 'same', as: dup });
       continue;
     }
-    seen.set(k, `${title} — ${artist}`);
+    if (track) seen.set(track, `${title} — ${artist}`);
     seen.set(same, `${title} — ${artist}`);
     rows.push({ title, artist, album: tag?.album ?? s.album?.title ?? '', isrc: tag?.isrc ?? isrcFor(s, tag?.explicitness === 'cleaned'), durationMs: tag?.durationMs ?? s.deezer?.durationMs ?? s.durationMs, appleUrl: tag?.url ?? s.apple?.url });
   }
