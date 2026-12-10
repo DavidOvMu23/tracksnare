@@ -60,3 +60,23 @@ describe('artist + bands', () => {
     expect(combine(robe, [])).toBe(robe);
   });
 });
+
+describe("a band's former name", async () => {
+  const { formerName } = await import('../src/lib/sources');
+  const alias = (name: string, begin: string | null, ended: boolean, type = 'Artist name') => ({ name, begin, ended, end: ended ? '1976' : null, type });
+
+  it('is its old artist name, not a spelling of the current one', () => {
+    // The Jacksons on MusicBrainz (December 2026), trimmed.
+    const jacksons = {
+      name: 'The Jacksons',
+      aliases: [alias('ジャクソン5', '1966', true), alias('Cekson 5', null, false), alias('Jackson 5', '1966', true), alias('Jackson 5 (The)', null, false, 'Search hint'), alias('Jackson Five', '1966', true), alias('Jacksons', '1976', false), alias('The Jackson 5', '1966', true)],
+    };
+    expect(formerName(jacksons)).toBe('Jackson 5');
+  });
+
+  it('is nothing for a band that never changed name', () => {
+    expect(formerName({ name: 'Extremoduro', aliases: [alias('Extremo Duro', null, false, 'Search hint')] })).toBeUndefined();
+    expect(formerName({ name: 'The Beatles', aliases: [alias('Beatles', '1960', true)] })).toBeUndefined();
+    expect(formerName({ name: 'X' })).toBeUndefined();
+  });
+});

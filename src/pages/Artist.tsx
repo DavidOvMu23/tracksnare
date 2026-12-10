@@ -13,7 +13,7 @@ import { Avatar } from '../components/Cover';
 import RecordProgress from '../components/RecordProgress';
 import { OrbitStage } from '../components/Stage';
 import { useCountUp, useSplitReveal } from '../lib/motion';
-import { artistBands, coverForGroup, mb, type Band } from '../lib/sources';
+import { artistBands, bandFormerName, coverForGroup, mb, type Band } from '../lib/sources';
 import { artistPhoto, type Photo } from '../lib/photo';
 import { useArtistPreview } from '../lib/preview';
 import { albumKey } from '../lib/normalize';
@@ -481,7 +481,19 @@ function useBandChoice(mbid: string, current: string[]) {
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(current));
   useEffect(() => {
     const ctrl = new AbortController();
-    artistBands(mbid, ctrl.signal).then((b) => !ctrl.signal.aborted && setBands(b), () => !ctrl.signal.aborted && setBands([]));
+    artistBands(mbid, ctrl.signal).then(
+      async (list) => {
+        if (ctrl.signal.aborted) return;
+        setBands(list);
+        // The name each band had before, once the list is shown (Apple Music may list it apart).
+        for (const b of list) {
+          const formerly = await bandFormerName(b.id, ctrl.signal).catch(() => undefined);
+          if (ctrl.signal.aborted) return;
+          if (formerly) setBands((l) => l && l.map((x) => (x.id === b.id ? { ...x, formerly } : x)));
+        }
+      },
+      () => !ctrl.signal.aborted && setBands([]),
+    );
     return () => ctrl.abort();
   }, [mbid]);
   const toggle = (id: string) =>
@@ -496,6 +508,7 @@ function useBandChoice(mbid: string, current: string[]) {
 }
 
 function BandToggles({ bands, chosen, toggle }: { bands: Band[]; chosen: Set<string>; toggle: (id: string) => void }) {
+  const t = useT();
   return (
     <div className="bands-list">
       {bands.map((b) => (
@@ -503,6 +516,7 @@ function BandToggles({ bands, chosen, toggle }: { bands: Band[]; chosen: Set<str
           <input type="checkbox" checked={chosen.has(b.id)} onChange={() => toggle(b.id)} />
           <span className="sw" />
           {b.name}
+          {b.formerly && <span className="band-years">{t.bandFormerly(b.formerly)}</span>}
           {b.years && <span className="band-years">{b.years}</span>}
         </label>
       ))}
