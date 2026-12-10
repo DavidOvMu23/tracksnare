@@ -132,7 +132,16 @@ export default function RecordProgress({ ratio, photo }: { ratio: number; found?
     cx.beginPath();
     cx.arc(0, 0, label, 0, Math.PI * 2);
     cx.clip();
-    if (img) cx.drawImage(img, -label, -label, label * 2, label * 2);
+    if (img) {
+      // A square from the photo (not the whole photo squeezed into the label): centred across,
+      // the upper part kept on tall photos (faces), as the photos elsewhere are cropped.
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      const side = Math.min(w, h);
+      const sx = (w - side) / 2;
+      const sy = h > w ? (h - side) * 0.22 : 0;
+      cx.drawImage(img, sx, sy, side, side, -label, -label, label * 2, label * 2);
+    }
     else {
       cx.fillStyle = '#c8ff3d';
       cx.fill();
