@@ -491,9 +491,9 @@ div.card-photo { isolation: isolate; }
 .note.warn { background: rgba(255, 207, 74, .1); color: #ffdc80; }
 .modal-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
 .howto { counter-reset: s; list-style: none; padding: 0; margin: 0; }
-.howto li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-.howto li:first-child { border-top: 0; }
-.howto li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13.5px; background: var(--accent); color: var(--accent-ink); }
+.howto > li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.howto > li:first-child { border-top: 0; }
+.howto > li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13.5px; background: var(--accent); color: var(--accent-ink); }
 .parts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .part { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); flex-wrap: wrap; }
 .part .grow { flex: 1; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -615,8 +615,14 @@ div.card-photo { isolation: isolate; }
 
 .soundiiz-btn { height: 48px; padding: 0 22px; font-size: 15px; }
 .clean-toggle { margin: 0 0 14px; }
-.untagged { margin: 6px 0 0; padding-left: 18px; color: var(--muted, #a1a1a6); }
+.untagged { margin: 6px 0 0; padding-left: 18px; color: var(--muted, #a1a1a6); max-height: 260px; overflow-y: auto; }
 .untagged li { margin: 2px 0; }
+/* A warning with its list folded: one line, the songs when opened (there can be 80). */
+.fold summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::after { content: '▾'; font-size: 11px; opacity: 0.7; transition: transform 0.15s; }
+.fold[open] summary::after { transform: rotate(180deg); }
+.fold summary:hover { color: var(--text, #f5f5f7); }
 
 /* Legal notice and privacy page */
 .legal { max-width: 72ch; padding-top: 120px; padding-bottom: 96px; color: var(--fg-2); line-height: 1.6; }

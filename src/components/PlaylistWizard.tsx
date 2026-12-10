@@ -248,30 +248,28 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
                   {parts.length > 1 && <div className="note" style={{ marginTop: 6 }}>{t.splitNote(SOUNDIIZ_LIMIT)}</div>}
                   {!tags && <div className="note" style={{ marginTop: 6 }}>{t.preparingList}</div>}
                   {tags && untagged > 0 && (
-                    <div className="note" style={{ marginTop: 6 }}>
-                      {t.appleNamesMissing(untagged)}
+                    <details className="note fold" style={{ marginTop: 6 }}>
+                      <summary>{t.appleNamesMissing(untagged)}</summary>
                       <ul className="untagged">
-                        {untaggedSongs.slice(0, 12).map((s) => (
+                        {untaggedSongs.map((s) => (
                           <li key={s.id}>
                             {s.title} — {s.artistCredit || s.mainArtists.join(', ')}
                           </li>
                         ))}
-                        {untagged > 12 && <li>…</li>}
                       </ul>
-                    </div>
+                    </details>
                   )}
                   {tags && leftOut.length > 0 && (
-                    <div className="note" style={{ marginTop: 6 }}>
-                      {t.leftOutOfFile(leftOut.length)}
+                    <details className="note fold" style={{ marginTop: 6 }}>
+                      <summary>{t.leftOutOfFile(leftOut.length)}</summary>
                       <ul className="untagged">
-                        {leftOut.slice(0, 12).map(({ song: s, why, as }) => (
+                        {leftOut.map(({ song: s, why, as }) => (
                           <li key={s.id}>
                             {s.title} — {s.artistCredit || s.mainArtists.join(', ')}: {why === 'unplayable' ? t.leftOutUnplayable : t.leftOutSame(as ?? '')}
                           </li>
                         ))}
-                        {leftOut.length > 12 && <li>…</li>}
                       </ul>
-                    </div>
+                    </details>
                   )}
                   <div className="parts">
                     {parts.map((p, i) => (
