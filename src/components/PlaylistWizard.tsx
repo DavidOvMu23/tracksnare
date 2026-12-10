@@ -35,9 +35,9 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
   const names = [artist];
   const artistsLabel = artist;
   const [step, setStep] = useState(1);
-  // The bands the visitor added to the search go in too (they asked for them).
+  // What the page shows: from "All", every song on it (the same count); from a tab, that tab.
   const [picked, setPicked] = useState<Set<Exclude<View, 'all'>>>(() =>
-    new Set(initialView === 'all' ? ['main', 'featured', ...(hasBandSongs ? (['band'] as const) : [])] : [initialView as Exclude<View, 'all'>]),
+    new Set(initialView === 'all' ? CHOICES.map((c) => c.id) : [initialView as Exclude<View, 'all'>]),
   );
   // Off by default: each song once, in its original recording (not also live, instrumental…).
   const [versions, setVersions] = useState(false);
