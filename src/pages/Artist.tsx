@@ -123,10 +123,11 @@ export default function Artist({ mbid }: { mbid: string }) {
   // Songs, not recordings: a live version or a re-recording is the same song (as in the tabs).
   const stats = useMemo(() => {
     const c = countByView(songs, { ...DEFAULT_FILTERS, versions: false });
-    // Their own and their collaborations, then "+ N" from their bands: together, "All".
-    const roles = VIEWS.filter((v) => v.id === 'main' || v.id === 'featured').flatMap((v) => v.roles);
-    // Only with bands added to the search: alone, the band songs they sing on are their songs.
-    const theirsOnly = bands.length ? songTotal(songs.filter((s) => songMatches(s, DEFAULT_FILTERS, roles))) : c.all;
+    // The songs where they are heard (the same number as searching the artist alone, band songs
+    // they sing on included), then "+ N" the bands add: together, "All".
+    const heard = VIEWS.find((v) => v.id === 'all')!.roles;
+    const theirs = (s: Song) => s.roles.some((r) => r !== 'band' && heard.includes(r));
+    const theirsOnly = bands.length ? songTotal(songs.filter((s) => theirs(s) && songMatches(s, DEFAULT_FILTERS, heard))) : c.all;
     return { all: c.all, songs: theirsOnly, fromBands: c.all - theirsOnly, own: c.main, feat: c.featured, prod: c.production, writing: c.writing };
   }, [songs, bands.length]);
   const panel = useRef<HTMLElement>(null);
