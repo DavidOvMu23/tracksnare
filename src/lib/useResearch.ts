@@ -203,9 +203,23 @@ export function useResearch(mbid: string) {
     [run, depth, result],
   );
 
+  /**
+   * Shows the saved search without its bands, without saving that: the search saved here stays
+   * as it was made, and is offered again next visit.
+   */
+  const showAlone = useCallback(() => {
+    if (!saved) return;
+    const alone = artistOnly(saved);
+    setNeedsChoice(false);
+    setResult(alone);
+    setBands([]);
+    setShown(alone.depth ?? 'deep');
+    setProgress({ phase: 'done', message: 'Listo', ratio: 1, songs: alone.songs.length });
+  }, [saved]);
+
   // "Try again" after an error: same level, saved answers kept.
   // A finished artist search is kept: only the bands still missing are searched again.
   const retry = useCallback(() => run(depth, bands, false, result?.finishedAt ? result : undefined), [run, depth, bands, result]);
 
-  return { result, progress, error, depth, bands, start, retry, setBandsTo, needsChoice, closeChoice: () => setNeedsChoice(false), saved, shared: offer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
+  return { result, progress, error, depth, bands, start, retry, setBandsTo, needsChoice, closeChoice: () => setNeedsChoice(false), showAlone, saved, shared: offer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
 }

@@ -35,7 +35,7 @@ MusicBrainz allows one request per second, so a big artist's first search spends
 
 ### Shared searches (`lib/shared.ts`, `server/shared.ts`)
 
-A finished search is uploaded (`POST /api/shared/result/<mbid>`) and kept in Cloudflare KV (binding `SHARED`). Opening an artist always starts with the "Which search?" window (level and bands), even with a search saved in the browser (shown behind it; closing the window keeps it). The saved search and another visitor's are offered there:
+A finished search is uploaded (`POST /api/shared/result/<mbid>`) and kept in Cloudflare KV (binding `SHARED`). Opening an artist always starts with a window. With no search saved in the browser it is "Which search?" (level and bands); with one, "Which search do you want to see?": the saved search as it was made (with its bands) or the artist alone (`showAlone`, not saved, so the original is offered again next time), both at once, and "Make another search" unfolds the level window. The saved search (shown behind; closing the window keeps it) and another visitor's are offered in the level window:
 
 - each level one of them covers says so (a deep search covers both; the newest wins, saying whether it is the visitor's own), with its age (over a week old: their latest releases may be missing), and picking that level opens it at once; only the bands added are searched, each reused if anyone searched it this week;
 - a switch searches from scratch instead;

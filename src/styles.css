@@ -656,5 +656,8 @@ div.card-photo { isolation: isolate; }
 /* Level picker: another visitor's search, ready to open. */
 .option .shared-ready { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--accent); font-size: 13px; font-weight: 600; line-height: 1.4; }
 .toggle.scratch { margin-top: 14px; font-size: 13.5px; color: var(--fg-2); }
-.option.keep { width: 100%; margin: 4px 0 0; text-align: left; border-color: var(--accent); }
-.keep-or { margin: 16px 0 10px; color: var(--fg-3); font-size: 13.5px; }
+.view-list { display: grid; gap: 10px; }
+.view-list .option { width: 100%; text-align: left; }
+.option.keep { border-color: var(--accent); }
+.view-more { justify-self: start; margin-top: 4px; font-size: 14px; }
+.keep-or { margin: 20px 0 10px; color: var(--fg-3); font-size: 13.5px; }
