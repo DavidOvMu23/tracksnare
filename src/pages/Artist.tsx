@@ -2,7 +2,7 @@
  * Artist page: runs (or loads) the research for one artist and shows it: the 3D orbit of covers,
  * counts per role, filters and tabs, the song list, the song sheet and the playlist wizard.
  */
-import { Braces, Download, FileSpreadsheet, ListMusic, RefreshCw, Search, SlidersHorizontal, Users, X } from 'lucide-react';
+import { ArrowLeft, Braces, Download, FileSpreadsheet, ListMusic, RefreshCw, Search, SlidersHorizontal, Users, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SongRow from '../components/SongRow';
 
@@ -560,16 +560,21 @@ function DepthPicker({ mode, mbid, current, currentBands, offers = [], mine, onK
   // Already searched here: the window asks which search to see; making another one is folded away.
   const viewing = !!mine && !!onKeep;
   const [more, setMore] = useState(!viewing);
+  const choosing = viewing && !more;
   const mineBands = (mine?.bands ?? []).map((id) => mine!.artist.identities.find((i) => i.id === id)?.name).filter((n): n is string => !!n);
   const mineMeta = mine ? `${mine.depth === 'quick' ? t.depthQuick : t.depthDeep} · ${t.ago(Date.now() - (mine.finishedAt ?? 0))}` : '';
   return (
     <>
       <div className="overlay" onClick={onClose} />
-      <div className="modal depth-modal" role="dialog" aria-label={viewing ? t.viewTitle : t.depthTitle}>
+      <div className="modal depth-modal" role="dialog" aria-label={choosing ? t.viewTitle : t.depthTitle}>
         <button className="close" onClick={onClose} aria-label={t.close}><X size={18} /></button>
-        <h2>{viewing ? t.viewTitle : t.depthTitle}</h2>
-        <p className="lead">{viewing ? t.viewLead : mode === 'again' ? t.depthLeadAgain : mode === 'update' ? t.depthLeadUpdate : t.depthLead}</p>
-        {viewing && (
+        {/* "Another search": the searches already made go away (back to them with the link). */}
+        {viewing && more && (
+          <button className="linkbtn view-back" onClick={() => setMore(false)}><ArrowLeft size={14} />{t.backToMine}</button>
+        )}
+        <h2>{choosing ? t.viewTitle : t.depthTitle}</h2>
+        <p className="lead">{choosing ? t.viewLead : mode === 'again' ? t.depthLeadAgain : mode === 'update' ? t.depthLeadUpdate : t.depthLead}</p>
+        {choosing && (
           <div className="view-list">
             {/* The search as it was made (with its bands), and the artist alone: both at once. */}
             <button className="option keep" onClick={onKeep} autoFocus>
@@ -582,14 +587,11 @@ function DepthPicker({ mode, mbid, current, currentBands, offers = [], mine, onK
                 <div className="d">{t.keepAloneD}</div>
               </button>
             )}
-            {!more && (
-              <button className="linkbtn view-more" onClick={() => setMore(true)}>{t.pickAnother}</button>
-            )}
+            <button className="linkbtn view-more" onClick={() => setMore(true)}>{t.pickAnother}</button>
           </div>
         )}
         {more && (
           <>
-            {viewing && <div className="keep-or">{t.keepOr}</div>}
             {bands === null ? (
               <p className="bands-note loading">{t.bandsLoading}</p>
             ) : bands.length > 0 && (
