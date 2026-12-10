@@ -1,4 +1,4 @@
-import { key, oneTypo } from './normalize.ts';
+import { key, oneTypo, sameTitle } from './normalize.ts';
 import type { Song } from './types.ts';
 
 /**
@@ -135,7 +135,9 @@ function joinSpellings<T extends Recording>(byKey: Map<string, T[]>) {
       const list = byKey.get(k)!;
       const bare = new Set(list.map((s) => noArticle((s.baseTitle || s.title).replace(BRACKETS, ' '))));
       const full = new Set(list.map((s) => withSubtitle(s.title)));
-      return { k, list, bare, full };
+      // As written, for Apple's censored titles ("P**a" is "Puta"; each * one letter).
+      const written = new Set(list.map((s) => (s.baseTitle || s.title).replace(BRACKETS, ' ').trim()));
+      return { k, list, bare, full, written };
     });
     const byForm = new Map<string, string>();
     for (const f of forms)
@@ -150,7 +152,8 @@ function joinSpellings<T extends Recording>(byKey: Map<string, T[]>) {
         const a = forms[x];
         const b = forms[y];
         if (root(a.k) === root(b.k)) continue;
-        const typo = [...a.bare].some((ta) => [...b.bare].some((tb) => oneTypo(ta, tb)));
+        const censored = [...a.written].some((ta) => [...b.written].some((tb) => (ta.includes('*') && sameTitle(ta, tb)) || (tb.includes('*') && sameTitle(tb, ta))));
+        const typo = censored || [...a.bare].some((ta) => [...b.bare].some((tb) => oneTypo(ta, tb)));
         if (!typo) continue;
         const near = a.list.some((sa) => b.list.some((sb) => sa.durationMs != null && sb.durationMs != null && Math.abs(sa.durationMs - sb.durationMs) <= SAME_TAKE_MS));
         if (near) join(a.k, b.k);

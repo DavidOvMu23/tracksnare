@@ -30,7 +30,7 @@ export async function savedArtists(): Promise<string[]> {
 }
 
 /** filters.ts's COUNT_VERSION, here so the home page knows it without loading the search code. */
-export const RECENT_COUNT_VERSION = 6;
+export const RECENT_COUNT_VERSION = 7;
 
 export interface RecentArtist {
   mbid: string;

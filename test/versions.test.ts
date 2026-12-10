@@ -78,6 +78,12 @@ describe('each song once', () => {
     const p2 = song('Parte 2', { date: '2001-01-01', durationMs: ms(3, 0) });
     expect(countByView([a, b, p1, p2], DEFAULT_FILTERS).all).toBe(4);
   });
+  it("Apple's censored title is the same song (\"P**a\" is \"Puta\"), not another one with those letters", () => {
+    const puta = song('Puta', { date: '2002-01-01', durationMs: ms(5, 22) });
+    const censored = song('P**a', { date: '2004-11-15', durationMs: ms(5, 23) });
+    const pena = song('Pena', { date: '2005-01-01', durationMs: ms(3, 10) });
+    expect(countByView([puta, censored, pena], DEFAULT_FILTERS).all).toBe(2);
+  });
   it('the page counts exactly what the playlist file holds', () => {
     const apple = (i: number) => ({ url: `https://music.apple.com/es/album/x/1?i=${i}`, title: 't', artist: 'Extremoduro' }) as Song['apple'];
     const introA = song('Intro', { date: '2015-01-01', durationMs: ms(1, 20), apple: apple(1) });

@@ -86,7 +86,13 @@ export function oneEach(songs: Song[]): Song[] {
   for (const s of songs) {
     const k = ids.get(s)!;
     const b = best.get(k);
-    if (!b || farness(s) < farness(b) || (farness(s) === farness(b) && pad(s.date) && (!pad(b.date) || pad(s.date) < pad(b.date)))) best.set(k, s);
+    // The closest to the original; then one with its Apple Music track (what the playlist takes); then the oldest.
+    const better = () => {
+      if (farness(s) !== farness(b!)) return farness(s) < farness(b!);
+      if (!!s.apple !== !!b!.apple) return !!s.apple;
+      return !!pad(s.date) && (!pad(b!.date) || pad(s.date) < pad(b!.date));
+    };
+    if (!b || better()) best.set(k, s);
   }
   const keep = new Set(best.values());
   return songs.filter((s) => keep.has(s));
@@ -106,7 +112,7 @@ export function applyFilters(songs: Song[], f: Filters): Song[] {
 }
 
 /** What a song count means (the home page recounts entries saved with an older meaning). */
-export const COUNT_VERSION = 6;
+export const COUNT_VERSION = 7;
 
 /** The number of songs shown for a search: each song once, as "All" counts them. */
 export const shownCount = (songs: Song[]): number => countByView(songs, DEFAULT_FILTERS).all;
