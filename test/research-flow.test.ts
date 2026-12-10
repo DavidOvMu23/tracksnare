@@ -144,7 +144,7 @@ describe('the whole search', () => {
     expect(byTitle['Band Song 3'].roles).toEqual(['band']);
     expect(appleSearch.mock.calls.some(([term]) => /Band Song 3/.test(term))).toBe(true);
     expect(applyFilters(result.songs, DEFAULT_FILTERS).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 2', 'Band Song 3', 'Guest Song', 'Song A']);
-    expect(applyFilters(result.songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 3']);
+    expect(applyFilters(result.songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 2', 'Band Song 3']);
     expect(result.notes.some((x) => x.startsWith('Se han dejado fuera'))).toBe(false);
   });
 
@@ -161,7 +161,7 @@ describe('the whole search', () => {
     expect(byTitle['Band Song 1'].roles).toEqual(['band']);
     expect(byTitle['Band Song 1'].apple).toBeDefined();
     expect(byTitle['Band Song 1'].credits[0].evidence[0].as).toBe('Extremoduro');
-    expect(applyFilters(both.songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 3']);
+    expect(applyFilters(both.songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 2', 'Band Song 3']);
     // The note about the band songs left out goes: the band is in.
     expect(both.notes.some((x) => x.startsWith('Se han dejado fuera'))).toBe(false);
     // His search alone, as whoever wants only him gets it.

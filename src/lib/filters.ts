@@ -1,5 +1,5 @@
 import { confidenceAtLeast, isProperRelease } from './merge';
-import { fold } from './normalize';
+import { fold, key } from './normalize';
 import type { Confidence, Platform, Role, Song } from './types';
 
 /** The simple view the user picks with one tap. */
@@ -13,7 +13,8 @@ export const VIEWS: { id: View; label: string; roles: Role[]; hint: string }[] =
   { id: 'writing', label: 'Composición', roles: ['writing'], hint: 'Canciones que escribió o compuso' },
   { id: 'more', label: 'Otros créditos', roles: ['group', 'remix', 'engineering', 'instrument'], hint: 'Solo mezcla, instrumentos, remixes o con su grupo' },
   // Only when the visitor added the artist's bands to the search (the songs of those bands).
-  { id: 'band', label: 'Sus grupos', roles: ['band'], hint: 'Canciones de los grupos que añadiste a la búsqueda' },
+  // A song the artist sings as a member of one of their bands is that band's song too.
+  { id: 'band', label: 'Sus grupos', roles: ['band', 'group'], hint: 'Canciones de los grupos que añadiste a la búsqueda' },
 ];
 
 export type Sort = 'newest' | 'oldest' | 'title';
@@ -22,12 +23,15 @@ export interface Filters {
   view: View;
   query: string;
   sort: Sort;
-  /** Show live versions, remixes and other alternate versions. */
+  /**
+   * Show every recording of a song (live, instrumental, remix, re-recording…). Off: each song
+   * once, in its original recording (see `oneEach`).
+   */
   versions: boolean;
   minConfidence: Confidence;
 }
 
-export const DEFAULT_FILTERS: Filters = { view: 'all', query: '', sort: 'newest', versions: true, minConfidence: 'low' };
+export const DEFAULT_FILTERS: Filters = { view: 'all', query: '', sort: 'newest', versions: false, minConfidence: 'low' };
 
 const MAIN_ROLES: Role[] = ['main', 'featured', 'vocals', 'production', 'writing'];
 const OTHER_ROLES: Role[] = ['group', 'remix', 'engineering', 'instrument'];
@@ -35,7 +39,11 @@ const OTHER_ROLES: Role[] = ['group', 'remix', 'engineering', 'instrument'];
 export function songMatches(s: Song, f: Filters, roles = VIEWS.find((v) => v.id === f.view)!.roles): boolean {
   // "Other credits" only holds songs where that is all the artist did: a song of their own
   // that they also mixed already belongs to its own tab.
-  const credits = s.credits.some((c) => MAIN_ROLES.includes(c.role)) ? s.credits.filter((c) => !OTHER_ROLES.includes(c.role)) : s.credits;
+  // Singing on a song of their own band is not a collaboration: it is the band's song
+  // (Robe on Extremoduro's re-recordings, which MusicBrainz credits to him as vocals).
+  const member = s.credits.some((c) => c.role === 'group');
+  const own = member ? s.credits.map((c) => (c.role === 'vocals' ? { ...c, role: 'group' as Role } : c)) : s.credits;
+  const credits = !roles.includes('band') && own.some((c) => MAIN_ROLES.includes(c.role)) ? own.filter((c) => !OTHER_ROLES.includes(c.role)) : own;
   // An instrumental version has no one singing: it does not count as a song where the artist
   // sings or features (Page's "I'm Still Fly (feat. Drake) [Instrumental]"), only for what they
   // did behind it (production, writing…).
@@ -44,7 +52,6 @@ export function songMatches(s: Song, f: Filters, roles = VIEWS.find((v) => v.id 
   if (!credits.some((c) => roles.includes(c.role) && !(instrumental && sings(c.role)) && confidenceAtLeast(c.confidence, f.minConfidence))) return false;
   // This is a tool to build streaming playlists: songs that are not on any platform never show.
   if (!s.onStreaming) return false;
-  if (!f.versions && (s.version || s.flags.live)) return false;
   if (f.query) {
     const q = fold(f.query);
     const hay = fold(`${s.title} ${s.artistCredit} ${s.album?.title ?? ''} ${s.year ?? ''}`);
@@ -67,13 +74,52 @@ export function sortSongs(songs: Song[], sort: Sort): Song[] {
   });
 }
 
-export function applyFilters(songs: Song[], f: Filters): Song[] {
-  return sortSongs(songs.filter((s) => songMatches(s, f)), f.sort);
+/**
+ * The same song in another recording shares this key: the studio original, its live version,
+ * its instrumental and a re-recording ("Amor castúo", "… [En directo]", "… (versión 2004)").
+ * Same title (without the parts in brackets) by the same main artist.
+ */
+export function songKey(s: Song): string {
+  const title = s.baseTitle || s.title;
+  const bare = key(title.replace(/\s*[([][^)\]]*[)\]]/g, ' ')) || key(title);
+  return `${bare}|${key(s.mainArtists[0] ?? s.artistCredit)}`;
 }
 
+/** How far a recording is from the original: studio, not live, not instrumental, on its own record. */
+const farness = (s: Song) =>
+  (s.flags.live ? 4 : 0) + (s.version ? 2 : 0) + (s.flags.compilationOnly ? 1 : 0) + (s.flags.unofficial ? 1 : 0);
+
+/** Each song once: its original recording (the earliest one when there are several). */
+export function oneEach(songs: Song[]): Song[] {
+  const best = new Map<string, Song>();
+  for (const s of songs) {
+    const k = songKey(s);
+    const b = best.get(k);
+    if (!b || farness(s) < farness(b) || (farness(s) === farness(b) && pad(s.date) && (!pad(b.date) || pad(s.date) < pad(b.date)))) best.set(k, s);
+  }
+  const keep = new Set(best.values());
+  return songs.filter((s) => keep.has(s));
+}
+
+/** How many recordings each song has among `songs` (by `songKey`). */
+export function recordingsBySong(songs: Song[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of songs) out.set(songKey(s), (out.get(songKey(s)) ?? 0) + 1);
+  return out;
+}
+
+export function applyFilters(songs: Song[], f: Filters): Song[] {
+  const matched = songs.filter((s) => songMatches(s, f));
+  return sortSongs(f.versions ? matched : oneEach(matched), f.sort);
+}
+
+/** Songs per tab: each song once, unless every recording is shown (`versions`). */
 export function countByView(songs: Song[], f: Filters): Record<View, number> {
   const out = {} as Record<View, number>;
-  for (const v of VIEWS) out[v.id] = songs.filter((s) => songMatches(s, { ...f, query: '' }, v.roles)).length;
+  for (const v of VIEWS) {
+    const matched = songs.filter((s) => songMatches(s, { ...f, query: '' }, v.roles));
+    out[v.id] = f.versions ? matched.length : new Set(matched.map(songKey)).size;
+  }
   return out;
 }
 

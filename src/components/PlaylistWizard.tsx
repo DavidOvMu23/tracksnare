@@ -1,7 +1,7 @@
 import { ArrowLeft, Check, Copy, Download, ExternalLink, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { download, fileSlug, partTitle, playlistCsv, playlistRows, playlistText, splitParts, type OrderBy, type PlaylistOrder } from '../lib/exporters';
-import { songMatches, VIEWS, type Filters, type View } from '../lib/filters';
+import { oneEach, songKey, songMatches, VIEWS, type Filters, type View } from '../lib/filters';
 import { useT, type Dict } from '../lib/i18n';
 import { getOrder, getPlatforms, setOrder } from '../lib/prefs';
 import { appleOriginals, originalIsrcs } from '../lib/clean';
@@ -15,22 +15,23 @@ import { appleNow, appleTags, type AppleTags } from '../lib/apple';
  * playlist), so nobody pays anything.
  */
 
-const choices = (t: Dict, bands?: string[]): { id: Exclude<View, 'all'>; label: string; desc: string }[] => [
+const choices = (t: Dict, bands?: string[], memberOnly = false): { id: Exclude<View, 'all'>; label: string; desc: string }[] => [
   { id: 'main', label: t.choiceMain, desc: t.choiceMainD },
   { id: 'featured', label: t.choiceFeat, desc: t.choiceFeatD },
   { id: 'production', label: t.choiceProd, desc: t.choiceProdD },
   { id: 'writing', label: t.choiceWriting, desc: t.choiceWritingD },
   { id: 'more', label: t.choiceMore, desc: t.choiceMoreD },
-  // Only offered when the search included the artist's bands.
-  ...(bands ? [{ id: 'band' as const, label: t.choiceBand, desc: t.choiceBandD(bands.join(', ')) }] : []),
+  // Only offered when the search included the artist's bands, or when they sing on their bands' songs.
+  ...(bands ? [{ id: 'band' as const, label: t.choiceBand, desc: memberOnly ? t.choiceBandMemberD : t.choiceBandD(bands.join(', ')) }] : []),
 ];
 
 const SOUNDIIZ_LIMIT = 200;
 
 export default function PlaylistWizard({ songs, artist, groups = [], initialView, onClose }: { songs: Song[]; artist: string; groups?: string[]; initialView: View; onClose: () => void }) {
   const t = useT();
-  const hasBandSongs = useMemo(() => songs.some(bandOnly), [songs]);
-  const CHOICES = choices(t, hasBandSongs ? (groups.length ? groups : [t.viewBand.toLowerCase()]) : undefined);
+  // Songs of their bands: ones they are not credited on (added bands), or ones they sing as a member.
+  const hasBandSongs = useMemo(() => songs.some((s) => bandOnly(s) || s.roles.includes('group')), [songs]);
+  const CHOICES = choices(t, hasBandSongs ? (groups.length ? groups : [t.viewBand.toLowerCase()]) : undefined, !songs.some(bandOnly));
   const names = [artist];
   const artistsLabel = artist;
   const [step, setStep] = useState(1);
@@ -38,8 +39,8 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
   const [picked, setPicked] = useState<Set<Exclude<View, 'all'>>>(() =>
     new Set(initialView === 'all' ? ['main', 'featured', ...(hasBandSongs ? (['band'] as const) : [])] : [initialView as Exclude<View, 'all'>]),
   );
-  // On by default: live versions and remixes are part of the discography too.
-  const [versions, setVersions] = useState(true);
+  // Off by default: each song once, in its original recording (not also live, instrumental…).
+  const [versions, setVersions] = useState(false);
   const [order, setOrderState] = useState<PlaylistOrder>(() => ({ ...getOrder(), seed: Math.floor(Math.random() * 1e9) }));
   const changeOrder = (o: PlaylistOrder) => { setOrderState(o); setOrder(o); };
   // The visitor's platforms (chosen on the home page) go first; with only one, step 2 is skipped.
@@ -67,8 +68,8 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
     const f: Filters = { view: 'all', query: '', sort: 'oldest', versions, minConfidence: 'low' };
     // Each Apple Music track once.
     const seen = new Set<string>();
-    return songs.filter((s) => {
-      if (!songMatches(s, f, roles)) return false;
+    const matched = songs.filter((s) => songMatches(s, f, roles));
+    return (versions ? matched : oneEach(matched)).filter((s) => {
       const k = s.apple?.url ?? s.id;
       if (seen.has(k)) return false;
       seen.add(k);
@@ -137,6 +138,13 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
     [selected, orig, dates, pos, order, tags],
   );
   const parts = useMemo(() => splitParts(rows, SOUNDIIZ_LIMIT), [rows]);
+  // Songs on the page ("All") that the choices leave out: the ones they only wrote, produced…
+  const left = useMemo(() => {
+    const f: Filters = { view: 'all', query: '', sort: 'oldest', versions, minConfidence: 'low' };
+    const all = songs.filter((s) => songMatches(s, f));
+    const inside = new Set(selected.map(songKey));
+    return new Set((versions ? all : oneEach(all)).map(songKey).filter((k) => !inside.has(k))).size;
+  }, [songs, selected, versions]);
   const behindTheScenes = picked.has('production') || picked.has('writing') || picked.has('more');
   const faithful = picked.size === 2 && picked.has('main') && picked.has('featured');
   const platformLabel = PLATFORM_LABEL[platform];
@@ -203,6 +211,12 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
             <label className="field" htmlFor="pl-name">{t.name}</label>
             <input id="pl-name" className="input" placeholder={defaultName} value={name} onChange={(e) => setName(e.target.value)} maxLength={90} />
             <div className="summary"><b>{rows.length}</b> {t.songsWord}</div>
+            {left > 0 && (
+              <p className="left-out">
+                {t.leftOut(left)}{' '}
+                <button className="linkish" onClick={() => setPicked(new Set(CHOICES.map((c) => c.id)))}>{t.addAll}</button>
+              </p>
+            )}
             {behindTheScenes && <div className="note warn">{t.behindTheScenes}</div>}
             <div className="modal-actions">
               <span />

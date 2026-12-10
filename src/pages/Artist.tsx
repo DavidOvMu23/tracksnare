@@ -18,7 +18,7 @@ import { artistPhoto, type Photo } from '../lib/photo';
 import { useArtistPreview } from '../lib/preview';
 import { albumKey } from '../lib/normalize';
 import { download, fileSlug, toCsv, toJson, toM3u } from '../lib/exporters';
-import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, VIEWS, type Filters } from '../lib/filters';
+import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, recordingsBySong, songKey, songMatches, VIEWS, type Filters } from '../lib/filters';
 import { listJoin, tx, useLang, useT, type Dict } from '../lib/i18n';
 import { getDepth, usePlatforms } from '../lib/prefs';
 import { bandOnly, PLATFORM_LABEL, SOURCE_LABEL, type Depth, type ResearchResult, type Song } from '../lib/types';
@@ -122,12 +122,13 @@ export default function Artist({ mbid }: { mbid: string }) {
   }, []);
 
   const onOpen = useCallback((s: Song) => setOpen(s), []);
-  const stats = useMemo(() => ({
-    own: songs.filter((s) => s.roles.includes('main')).length,
-    feat: songs.filter((s) => s.roles.includes('featured') || s.roles.includes('vocals')).length,
-    prod: songs.filter((s) => s.roles.includes('production')).length,
-    writing: songs.filter((s) => s.roles.includes('writing')).length,
-  }), [songs]);
+  // Songs, not recordings: a live version or a re-recording is the same song (as in the tabs).
+  const stats = useMemo(() => {
+    const c = countByView(songs, { ...DEFAULT_FILTERS, versions: false });
+    return { songs: c.all, own: c.main, feat: c.featured, prod: c.production, writing: c.writing };
+  }, [songs]);
+  // "+2 versions" on a song while each song is shown once.
+  const recordings = useMemo(() => recordingsBySong(songs.filter((s) => songMatches(s, { ...filters, query: '' }))), [songs, filters]);
 
   const exportAs = (fmt: 'csv' | 'json' | 'm3u') => {
     if (!result) return;
@@ -189,7 +190,7 @@ export default function Artist({ mbid }: { mbid: string }) {
           {a && songs.length > 0 && (
             <div className="stats">
               {([
-                [theirs.length, t.statsSongs, 'lead'],
+                [stats.songs, t.statsSongs, 'lead'],
                 [stats.own, t.statsOwn, ''],
                 [stats.feat, t.statsFeat, ''],
                 [stats.prod, t.statsProd, ''],
@@ -347,7 +348,7 @@ export default function Artist({ mbid }: { mbid: string }) {
               return (
                 <div key={s.id}>
                   {sep && <div className="year-sep">{s.year ?? t.noDate}</div>}
-                  <SongRow song={s} n={i + 1} onOpen={onOpen} />
+                  <SongRow song={s} n={i + 1} onOpen={onOpen} versions={filters.versions ? 0 : (recordings.get(songKey(s)) ?? 1) - 1} onVersions={() => set({ versions: true, query: s.baseTitle })} />
                 </div>
               );
             })}

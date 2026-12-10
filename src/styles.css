@@ -383,6 +383,8 @@ div.card-photo { isolation: isolate; }
 .cover .play.none { cursor: default; color: rgba(255, 255, 255, .75); }
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 650; background: rgba(255, 255, 255, .07); color: var(--fg-2); white-space: nowrap; }
 .badge.version { margin-left: 8px; vertical-align: 2px; }
+.badge.more-versions { margin-left: 8px; vertical-align: 2px; cursor: pointer; background: transparent; border: 1px solid var(--line, rgba(255, 255, 255, .14)); }
+.badge.more-versions:hover { color: var(--accent); border-color: var(--accent); }
 .badge.r-main { background: rgba(200, 255, 61, .12); color: var(--accent); }
 .badge.r-featured, .badge.r-vocals { background: rgba(255, 95, 162, .14); color: #ff9cc6; }
 .badge.r-production { background: rgba(255, 207, 74, .13); color: #ffdc80; }
@@ -667,3 +669,6 @@ div.card-photo { isolation: isolate; }
 .option.keep { border-color: var(--accent); }
 .view-more { justify-self: start; margin-top: 4px; font-size: 14px; }
 .keep-or { margin: 20px 0 10px; color: var(--fg-3); font-size: 13.5px; }
+
+/* Songs on the page the playlist leaves out (only written, produced…). */
+.left-out { margin: 6px 0 0; font-size: 13px; color: var(--fg-2); }

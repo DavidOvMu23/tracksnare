@@ -191,7 +191,7 @@ describe('group songs', () => {
     expect(bandOnly(band)).toBe(true);
     expect(stats.groupSongsWithoutArtist).toBe(0);
     expect(applyFilters(songs, DEFAULT_FILTERS).map((s) => s.title).sort()).toEqual(['Group song 1', 'Group song 2']);
-    expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title)).toEqual(['Group song 2']);
+    expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title).sort()).toEqual(['Group song 1', 'Group song 2']);
     // Song 1 is his (featured): under "Collaborations", not "Other credits".
     expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'featured' }).map((s) => s.title)).toEqual(['Group song 1']);
   });
