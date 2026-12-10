@@ -617,3 +617,7 @@ img.avatar, img.pill-photo, img.card-photo, img.artist-photo { object-position: 
 .band-years { color: var(--fg-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .bands-note { margin: 10px 0 0; color: var(--fg-3); font-size: 13.5px; line-height: 1.45; }
 .bands-note.loading { margin: 0 0 14px; }
+/* Artist page: add or remove bands on a finished search. */
+.bands-edit { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--fg-2); font: inherit; font-size: 13px; cursor: pointer; }
+.bands-edit:hover { color: var(--fg); border-color: var(--line-2); }
+.bands-actions { display: flex; justify-content: flex-end; }

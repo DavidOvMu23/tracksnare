@@ -129,7 +129,13 @@ const es = {
   bandsTitle: 'Añadir sus grupos a la búsqueda',
   bandsLead: 'Sus canciones entran todas, aunque no conste que participe en ellas, y salen en «Sus grupos». Sin marcarlos, solo entran las suyas.',
   bandsLoading: 'Buscando sus grupos…',
-  bandsSlower: 'Con grupos la búsqueda tarda más.',
+  bandsSlower: 'Un grupo que nadie ha buscado esta semana alarga la búsqueda.',
+  bandsButton: 'Grupos',
+  bandsWith: (names: string) => `con ${names}`,
+  bandsEditTitle: 'Sus grupos',
+  bandsEditLead: (name: string) => `Añade o quita sus grupos. Lo ya buscado de ${name} se mantiene: solo se busca cada grupo nuevo, y uno que alguien ya buscó esta semana se carga al momento.`,
+  bandsNone: 'MusicBrainz no conoce ningún grupo suyo.',
+  bandsApply: 'Aplicar',
   outdatedTitle: 'Esta búsqueda se hizo con una versión anterior. Actualízala para:',
   updateSearch: 'Actualizar búsqueda',
   changes: {
@@ -399,7 +405,13 @@ const en: Dict = {
   bandsTitle: 'Add their bands to the search',
   bandsLead: 'All their songs go in, even with no evidence that the artist is on them, under “Their bands”. Unticked, only the ones they are on go in.',
   bandsLoading: 'Looking for their bands…',
-  bandsSlower: 'With bands the search takes longer.',
+  bandsSlower: 'A band nobody has searched for this week makes the search longer.',
+  bandsButton: 'Bands',
+  bandsWith: (names) => `with ${names}`,
+  bandsEditTitle: 'Their bands',
+  bandsEditLead: (name) => `Add or remove their bands. What was already found for ${name} stays: only each new band is searched, and one someone already searched for this week loads at once.`,
+  bandsNone: 'MusicBrainz knows no band of theirs.',
+  bandsApply: 'Apply',
   outdatedTitle: 'This search was made with an earlier version. Update it to:',
   updateSearch: 'Update search',
   changes: {
@@ -751,6 +763,10 @@ const PATTERNS: [RegExp, (...m: string[]) => string][] = [
   [
     /^Se han dejado fuera (\d+) canciones de (.+) en las que no consta que (.+) participe \(ser miembro del grupo no significa cantar en todas sus canciones\)\.$/,
     (_, a, g, who) => `${a} songs by ${g} were left out because there is no evidence that ${who} performs on them (being in a group does not mean singing on every song).`,
+  ],
+  [
+    /^No se incluyen las canciones de (.+) en las que no consta que (.+) participe \(ser miembro del grupo no significa cantar en todas sus canciones\)\.$/,
+    (_, g, who) => `Songs by ${g} with no evidence that ${who} performs on them are not included (being in a group does not mean singing on every song).`,
   ],
 ];
 

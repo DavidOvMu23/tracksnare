@@ -94,12 +94,13 @@ vi.mock('../src/lib/apple', async (orig) => ({
 
 const { research, RESULT_VERSION } = await import('../src/lib/research');
 const { applyFilters, DEFAULT_FILTERS } = await import('../src/lib/filters');
+const { artistOnly, combine } = await import('../src/lib/bands');
 
 /** Runs the search, moving the fake clock on until it ends. */
-async function run(bands: string[] = []) {
+async function run(bands: string[] = [], mbid = ROBE) {
   const partials: number[] = [];
   let done = false;
-  const p = research(ROBE, { depth: 'deep', bands, onProgress: () => {}, onPartial: (r) => partials.push(r.songs.length) }).finally(() => (done = true));
+  const p = research(mbid, { depth: 'deep', bands, onProgress: () => {}, onPartial: (r) => partials.push(r.songs.length) }).finally(() => (done = true));
   for (let i = 0; i < 400 && !done; i++) await vi.advanceTimersByTimeAsync(500);
   return { result: await p, partials };
 }
@@ -145,5 +146,27 @@ describe('the whole search', () => {
     expect(applyFilters(result.songs, DEFAULT_FILTERS).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 2', 'Band Song 3', 'Guest Song', 'Song A']);
     expect(applyFilters(result.songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 3']);
     expect(result.notes.some((x) => x.startsWith('Se han dejado fuera'))).toBe(false);
+  });
+
+  it("adds the band's own search to his: his part is not searched again, and comes back alone", async () => {
+    const { result: robe } = await run();
+    const { result: band } = await run([], BAND);
+    const both = combine(robe, [band]);
+    const byTitle = Object.fromEntries(both.songs.map((s) => [s.title, s]));
+    expect(both.bands).toEqual([BAND]);
+    expect(both.finishedAt).toBe(robe.finishedAt);
+    // Each song once: the one Deezer names him on stays his.
+    expect(both.songs.map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 2', 'Band Song 3', 'Guest Song', 'Song A']);
+    expect(byTitle['Band Song 2'].roles).toEqual(expect.arrayContaining(['featured', 'group']));
+    expect(byTitle['Band Song 1'].roles).toEqual(['band']);
+    expect(byTitle['Band Song 1'].apple).toBeDefined();
+    expect(byTitle['Band Song 1'].credits[0].evidence[0].as).toBe('Extremoduro');
+    expect(applyFilters(both.songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 3']);
+    // The note about the band songs left out goes: the band is in.
+    expect(both.notes.some((x) => x.startsWith('Se han dejado fuera'))).toBe(false);
+    // His search alone, as whoever wants only him gets it.
+    const alone = artistOnly(both);
+    expect(alone.songs.map((s) => s.title).sort()).toEqual(['Band Song 2', 'Guest Song', 'Song A']);
+    expect(alone.bands).toEqual([]);
   });
 });

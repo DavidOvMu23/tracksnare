@@ -7,6 +7,7 @@ import { redateSaved, withoutDeezerMedia, withoutStaleDiscogs } from './merge';
 import { loadResult, rememberArtist, saveResult } from './store';
 import { SHARED_FRESH_MS } from './shared';
 import { loadShared, shareResult } from './sharedClient';
+import { artistOnly, combine } from './bands';
 import { bandOnly, type Depth, type Progress, type ResearchResult } from './types';
 import { onMyPlatforms } from './filters';
 
@@ -16,6 +17,36 @@ const remember = (r: ResearchResult) =>
 
 // A week: new music comes out every Friday (and the HTTP cache lasts a week too).
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * A band's own search, to add to the artist's: saved in this browser or shared by another visitor
+ * this week when there is one (at the level asked or deeper), otherwise searched now, then saved
+ * and shared under the band alone. `fresh` ("Search again") always searches it anew.
+ */
+async function bandSearch(
+  id: string,
+  level: Depth,
+  fresh: boolean,
+  signal: AbortSignal,
+  onPartial: (r: ResearchResult) => void,
+  onProgress: (p: Progress) => void,
+): Promise<ResearchResult> {
+  const usable = (r: ResearchResult | null | undefined, maxAge: number): r is ResearchResult =>
+    !!r?.finishedAt && r.version >= RESULT_VERSION && (r.depth === 'deep' || level === 'quick') && Date.now() - r.finishedAt < maxAge;
+  if (!fresh) {
+    const saved = await loadResult(id);
+    if (usable(saved, STALE_MS)) return artistOnly(saved);
+    const other = await loadShared(id, signal);
+    if (usable(other, SHARED_FRESH_MS)) {
+      void saveResult(other);
+      return other;
+    }
+  }
+  const r = await research(id, { signal, depth: level, onPartial, onProgress });
+  await saveResult(r);
+  void shareResult(r);
+  return r;
+}
 
 /**
  * Loads a saved result instantly. A new search waits for the visitor to pick its level
@@ -46,7 +77,12 @@ export function useResearch(mbid: string) {
     void saveResult(r);
   }, []);
 
-  const run = useCallback(async (level: Depth, withBands: string[]) => {
+  /**
+   * The artist's search with the bands asked for. The artist is searched only without `base` (a
+   * search of them already made: only the bands are added to it then); each band is its own
+   * search (bandSearch), so one already made by anyone is not searched again.
+   */
+  const run = useCallback(async (level: Depth, withBands: string[], fresh = false, base?: ResearchResult) => {
     ctrl.current?.abort();
     const c = new AbortController();
     ctrl.current = c;
@@ -55,22 +91,43 @@ export function useResearch(mbid: string) {
     setOffer(null);
     setShown(level);
     setBands(withBands);
+    // The search is not over until the last band is in.
+    const report = (prefix: string, last: boolean) => (p: Progress) => {
+      if (c.signal.aborted) return;
+      const done = p.phase === 'done' && !last;
+      setProgress({ ...p, phase: done ? 'verify' : p.phase, message: prefix && p.phase !== 'done' ? `${prefix}: ${p.message}` : p.message });
+    };
     try {
-      const final = await research(mbid, {
-        signal: c.signal,
-        depth: level,
-        bands: withBands,
-        onProgress: (p) => !c.signal.aborted && setProgress(p),
-        onPartial: (r) => {
-          if (c.signal.aborted) return;
-          setResult(r);
-        },
-      });
+      let own = base ? artistOnly(base) : undefined;
+      if (own) {
+        setResult(own);
+        if (!withBands.length) setProgress({ phase: 'done', message: 'Listo', ratio: 1, songs: own.songs.length });
+      } else {
+        own = await research(mbid, {
+          signal: c.signal,
+          depth: level,
+          onProgress: report('', !withBands.length),
+          onPartial: (r) => !c.signal.aborted && setResult(r),
+        });
+        await saveResult(own);
+        // For the next visitor who opens this artist (alone: each band is shared on its own).
+        void shareResult(own);
+      }
+      const artist = own;
+      const parts: ResearchResult[] = [];
+      for (const [i, id] of withBands.entries()) {
+        const name = artist.artist.identities.find((x) => x.id === id)?.name ?? '';
+        const part = await bandSearch(id, level, fresh, c.signal, (r) => !c.signal.aborted && setResult(combine(artist, [...parts, r])), report(name, i === withBands.length - 1));
+        parts.push(part);
+        if (!c.signal.aborted) setResult(combine(artist, parts));
+      }
+      const final = combine(artist, parts);
+      if (c.signal.aborted) return;
+      setResult(final);
+      setProgress({ phase: 'done', message: 'Listo', ratio: 1, songs: final.songs.length });
       await saveResult(final);
       // Only once finished: a half-done search would show a count that is not the real one.
       remember(final);
-      // For the next visitor who opens this artist.
-      void shareResult(final);
     } catch (e) {
       if ((e as Error).name === 'AbortError' || c.signal.aborted) return;
       setError((e as Error).message || 'Algo ha fallado.');
@@ -116,8 +173,11 @@ export function useResearch(mbid: string) {
           const other = await loadShared(mbid, shared.signal);
           if (cancelled) return;
           const better = other?.finishedAt && other.finishedAt > saved.finishedAt && Date.now() - other.finishedAt < SHARED_FRESH_MS && other.version >= saved.version && (other.depth === 'deep' || saved.depth === 'quick');
-          if (better && !newSource) adopt(other);
-          else run(saved.depth ?? 'deep', saved.bands ?? []);
+          if (better && !newSource) {
+            adopt(other);
+            // Their bands, from the visitor's own search: added to it (each one reused if it can be).
+            if (saved.bands?.length) run(other.depth ?? 'deep', saved.bands, false, other);
+          } else run(saved.depth ?? 'deep', saved.bands ?? []);
         }
         return;
       }
@@ -150,13 +210,25 @@ export function useResearch(mbid: string) {
     (d: Depth, again = false, withBands: string[] = []) => {
       setDepth(d);
       if (again) ignoreCacheBefore(Date.now());
-      run(d, withBands);
+      run(d, withBands, again);
     },
     [run],
   );
 
-  // "Try again" after an error: same level, saved answers kept.
-  const retry = useCallback(() => run(depth, bands), [run, depth, bands]);
+  /**
+   * Adds or removes bands without searching the artist again: only the bands not searched yet
+   * (by this browser or anyone this week) are searched.
+   */
+  const setBandsTo = useCallback(
+    (withBands: string[]) => {
+      if (result?.finishedAt) run(depth, withBands, false, result);
+    },
+    [run, depth, result],
+  );
 
-  return { result, progress, error, depth, bands, start, retry, needsChoice, offer, acceptOffer: () => offer && adopt(offer), declineOffer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
+  // "Try again" after an error: same level, saved answers kept.
+  // A finished artist search is kept: only the bands still missing are searched again.
+  const retry = useCallback(() => run(depth, bands, false, result?.finishedAt ? result : undefined), [run, depth, bands, result]);
+
+  return { result, progress, error, depth, bands, start, retry, setBandsTo, needsChoice, offer, acceptOffer: () => offer && adopt(offer), declineOffer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
 }

@@ -1,4 +1,5 @@
 /** The browser's side of shared searches (src/lib/shared.ts, server/shared.ts). */
+import { artistOnly } from './bands';
 import { sanitizeResult, type SharedSummary } from './shared';
 import type { ResearchResult } from './types';
 import { RESULT_VERSION } from './version';
@@ -21,8 +22,9 @@ const markShared = (r: ResearchResult) => localStorage.setItem(SHARED_KEY, JSON.
  */
 export async function shareResult(r: ResearchResult): Promise<'done' | 'later'> {
   if (r.sharedFrom || !r.finishedAt || !r.songs.length) return 'done';
+  // The artist alone: each band added to it is shared as a search of its own (bands.ts).
   // Developer data stays here; the server rebuilds the rest field by field anyway.
-  const { timing: _t, appleStats: _a, ...rest } = r;
+  const { timing: _t, appleStats: _a, ...rest } = artistOnly(r);
   try {
     const res = await fetch(`/api/shared/result/${r.artist.mbid}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(rest) });
     if (res.status === 429 || res.status >= 500) return 'later';
@@ -59,7 +61,8 @@ export async function loadShared(mbid: string, signal?: AbortSignal): Promise<Re
     const res = await fetch(`/api/shared/result/${mbid}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     if (!res.ok || !res.headers.has('x-tracksnare-proxy')) return null;
     const r = sanitizeResult(await res.json(), mbid, RESULT_VERSION);
-    return r?.finishedAt ? { ...r, sharedFrom: r.finishedAt } : null;
+    // The artist alone (searches shared before bands were shared apart may carry theirs).
+    return r?.finishedAt ? { ...artistOnly(r), sharedFrom: r.finishedAt } : null;
   } catch {
     return null;
   }

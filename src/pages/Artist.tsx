@@ -2,7 +2,7 @@
  * Artist page: runs (or loads) the research for one artist and shows it: the 3D orbit of covers,
  * counts per role, filters and tabs, the song list, the song sheet and the playlist wizard.
  */
-import { Braces, Download, FileSpreadsheet, ListMusic, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Braces, Download, FileSpreadsheet, ListMusic, RefreshCw, Search, SlidersHorizontal, Users, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SongRow from '../components/SongRow';
 
@@ -42,7 +42,9 @@ function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (
 }
 
 export default function Artist({ mbid }: { mbid: string }) {
-  const { result, progress, error, running, depth, bands, start, retry, needsChoice, offer, acceptOffer, declineOffer } = useResearch(mbid);
+  const { result, progress, error, running, depth, bands, start, retry, setBandsTo, needsChoice, offer, acceptOffer, declineOffer } = useResearch(mbid);
+  // Adding or removing bands on a finished search (only the new bands are searched).
+  const [bandsEdit, setBandsEdit] = useState(false);
   // Level picker: before a new search, for "Search again" (fresh) and to update an old result.
   const [picker, setPicker] = useState<'again' | 'update' | null>(null);
   const t = useT();
@@ -234,6 +236,12 @@ export default function Artist({ mbid }: { mbid: string }) {
               {!running && result?.sharedFrom && (
                 <span className="took" title={t.sharedNoteHint}>· {t.sharedNote(t.ago(Date.now() - result.sharedFrom))}</span>
               )}
+              {bands.length > 0 && result && (
+                <span className="took">· {t.bandsWith(listJoin(bands.map((id) => result.artist.identities.find((i) => i.id === id)?.name ?? '').filter(Boolean)))}</span>
+              )}
+              {!running && result?.finishedAt && result.artist.identities.some((i) => i.kind === 'group') && (
+                <button className="bands-edit" onClick={() => setBandsEdit(true)}><Users size={14} /> {t.bandsButton}</button>
+              )}
             </div>
           )}
           <div className="mine-note">
@@ -348,6 +356,18 @@ export default function Artist({ mbid }: { mbid: string }) {
       {offer && previewReady && !picker && (
         <SharedOffer offer={offer} onUse={acceptOffer} onNew={declineOffer} onClose={() => (location.hash = '#/')} />
       )}
+      {bandsEdit && result && (
+        <BandsEditor
+          mbid={mbid}
+          name={result.artist.name}
+          current={bands}
+          onApply={(ids) => {
+            setBandsEdit(false);
+            if (ids.join() !== bands.join()) setBandsTo(ids);
+          }}
+          onClose={() => setBandsEdit(false)}
+        />
+      )}
       {((needsChoice && previewReady) || picker) && (
         <DepthPicker
           mode={picker ?? 'new'}
@@ -451,27 +471,78 @@ function SharedOffer({ offer, onUse, onNew, onClose }: { offer: NonNullable<Retu
   );
 }
 
-function DepthPicker({ mode, mbid, current, currentBands, onPick, onClose }: { mode: 'new' | 'again' | 'update'; mbid: string; current?: Depth; currentBands: string[]; onPick: (d: Depth, bands: string[]) => void; onClose: () => void }) {
-  const t = useT();
-  const last = current ?? getDepth();
-  // The artist's bands (MusicBrainz), to add to the search. The search asks the same thing first,
-  // so it is answered from the cache then.
+/**
+ * The artist's bands (MusicBrainz), with a switch each. The search asks the same thing first, so
+ * it is answered from the cache then. `picked` gives only bands that are still the artist's (an id
+ * from an old search that is gone is dropped).
+ */
+function useBandChoice(mbid: string, current: string[]) {
   const [bands, setBands] = useState<Band[] | null>(null);
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(currentBands));
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(current));
   useEffect(() => {
     const ctrl = new AbortController();
     artistBands(mbid, ctrl.signal).then((b) => !ctrl.signal.aborted && setBands(b), () => !ctrl.signal.aborted && setBands([]));
     return () => ctrl.abort();
   }, [mbid]);
-  const toggleBand = (id: string) =>
+  const toggle = (id: string) =>
     setChosen((c) => {
       const n = new Set(c);
       if (n.has(id)) n.delete(id);
       else n.add(id);
       return n;
     });
-  // Only bands that are still the artist's (an id from an old search that is gone is dropped).
   const picked = () => (bands ?? []).filter((b) => chosen.has(b.id)).map((b) => b.id);
+  return { bands, chosen, toggle, picked };
+}
+
+function BandToggles({ bands, chosen, toggle }: { bands: Band[]; chosen: Set<string>; toggle: (id: string) => void }) {
+  return (
+    <div className="bands-list">
+      {bands.map((b) => (
+        <label key={b.id} className="toggle">
+          <input type="checkbox" checked={chosen.has(b.id)} onChange={() => toggle(b.id)} />
+          <span className="sw" />
+          {b.name}
+          {b.years && <span className="band-years">{b.years}</span>}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** Adds or removes bands on a finished search, without searching the artist again. */
+function BandsEditor({ mbid, name, current, onApply, onClose }: { mbid: string; name: string; current: string[]; onApply: (bands: string[]) => void; onClose: () => void }) {
+  const t = useT();
+  const { bands, chosen, toggle, picked } = useBandChoice(mbid, current);
+  return (
+    <>
+      <div className="overlay" onClick={onClose} />
+      <div className="modal depth-modal" role="dialog" aria-label={t.bandsEditTitle}>
+        <button className="close" onClick={onClose} aria-label={t.close}><X size={18} /></button>
+        <h2>{t.bandsEditTitle}</h2>
+        <p className="lead">{t.bandsEditLead(name)}</p>
+        {bands === null ? (
+          <p className="bands-note loading">{t.bandsLoading}</p>
+        ) : bands.length ? (
+          <div className="bands-pick">
+            <BandToggles bands={bands} chosen={chosen} toggle={toggle} />
+            <p className="bands-note">{t.bandsLead}</p>
+          </div>
+        ) : (
+          <p className="bands-note loading">{t.bandsNone}</p>
+        )}
+        <div className="bands-actions">
+          <button className="btn primary" disabled={!bands?.length} onClick={() => onApply(picked())}>{t.bandsApply}</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function DepthPicker({ mode, mbid, current, currentBands, onPick, onClose }: { mode: 'new' | 'again' | 'update'; mbid: string; current?: Depth; currentBands: string[]; onPick: (d: Depth, bands: string[]) => void; onClose: () => void }) {
+  const t = useT();
+  const last = current ?? getDepth();
+  const { bands, chosen, toggle, picked } = useBandChoice(mbid, currentBands);
   return (
     <>
       <div className="overlay" onClick={onClose} />
@@ -484,16 +555,7 @@ function DepthPicker({ mode, mbid, current, currentBands, onPick, onClose }: { m
         ) : bands.length > 0 && (
           <div className="bands-pick">
             <div className="bands-title">{t.bandsTitle}</div>
-            <div className="bands-list">
-              {bands.map((b) => (
-                <label key={b.id} className="toggle">
-                  <input type="checkbox" checked={chosen.has(b.id)} onChange={() => toggleBand(b.id)} />
-                  <span className="sw" />
-                  {b.name}
-                  {b.years && <span className="band-years">{b.years}</span>}
-                </label>
-              ))}
-            </div>
+            <BandToggles bands={bands} chosen={chosen} toggle={toggle} />
             <p className="bands-note">{t.bandsLead}{chosen.size > 0 && ` ${t.bandsSlower}`}</p>
           </div>
         )}
