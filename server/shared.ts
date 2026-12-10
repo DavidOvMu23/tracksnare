@@ -8,7 +8,7 @@
  * exist on MusicBrainz (whose name wins), each address may upload a few a day, and a shared
  * search is only replaced by a better or newer one.
  */
-import { countShown, isMbid, sanitizeResult, SHARED_FRESH_MS, type SharedSummary } from '../src/lib/shared.ts';
+import { countShown, isMbid, sanitizeResult, SHARED_COUNT, SHARED_FRESH_MS, type SharedSummary } from '../src/lib/shared.ts';
 import { RESULT_VERSION } from '../src/lib/version.ts';
 
 /** The part of Cloudflare's KV this uses (the dev server passes an in-memory one). */
@@ -59,7 +59,24 @@ const UA = 'Tracksnare/1.0 (+https://github.com/DavidOvMu23/tracksnare)';
 export async function handleShared(req: { method: string; path: string; body?: string; ip?: string }, kv: KV | undefined, fetcher: typeof fetch = fetch): Promise<Response> {
   if (!kv) return reply({ error: 'sharing not configured' }, 503);
   if (req.method === 'GET' && req.path === 'recent') {
-    return reply({ artists: (JSON.parse((await kv.get('recent')) ?? '[]') as SharedSummary[]).filter(alive) }, 200, 60);
+    const list = (JSON.parse((await kv.get('recent')) ?? '[]') as SharedSummary[]).filter(alive);
+    // Counted the old way: counted again from the search kept, once, so the card says what the
+    // page shows when it is opened.
+    let changed = false;
+    for (const x of list) {
+      if (x.counted === SHARED_COUNT) continue;
+      const kept = await kv.get(`result:${x.mbid}`);
+      if (!kept) continue;
+      try {
+        x.songs = countShown(JSON.parse(kept));
+        x.counted = SHARED_COUNT;
+        changed = true;
+      } catch {
+        // Unreadable: left as it was.
+      }
+    }
+    if (changed) await kv.put('recent', JSON.stringify(list));
+    return reply({ artists: list.map(({ counted: _, ...x }) => x) }, 200, 60);
   }
   const mbid = req.path.match(/^result\/(.+)$/)?.[1];
   if (!isMbid(mbid)) return reply({ error: 'not found' }, 404);
@@ -107,7 +124,7 @@ export async function handleShared(req: { method: string; path: string; body?: s
 
   await kv.put(`result:${mbid}`, JSON.stringify(clean), ttl);
   await kv.put(`meta:${mbid}`, JSON.stringify(meta), ttl);
-  const entry: SharedSummary = { mbid, name: clean.artist.name, songs: countShown(clean), depth: meta.depth, finishedAt: meta.finishedAt };
+  const entry: SharedSummary = { mbid, name: clean.artist.name, songs: countShown(clean), depth: meta.depth, finishedAt: meta.finishedAt, counted: SHARED_COUNT };
   const recent = (JSON.parse((await kv.get('recent')) ?? '[]') as SharedSummary[]).filter((x) => x.mbid !== mbid && alive(x));
   // Newest first: a saved search uploaded late takes its place by date.
   await kv.put('recent', JSON.stringify([entry, ...recent].sort((a, b) => b.finishedAt - a.finishedAt).slice(0, RECENT_MAX)));

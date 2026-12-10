@@ -202,7 +202,7 @@ export default function Home() {
                 <a
                   key={a.mbid}
                   className="other reveal"
-                  href={`#/artista/${a.mbid}`}
+                  href={`#/artista/${a.mbid}?compartida`}
                   onClick={() => rememberPreview(a.mbid, { name: a.name, image: a.image, credit: a.credit })}
                 >
                   <Avatar name={a.name} src={a.image} className="avatar other-photo" title={a.credit && `Photo: ${a.credit} (Wikimedia Commons)`} />

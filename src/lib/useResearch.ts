@@ -53,7 +53,7 @@ async function bandSearch(
  * the saved search and another visitor's offered: picking one that covers the level opens it at
  * once (only bands not searched yet are searched).
  */
-export function useResearch(mbid: string) {
+export function useResearch(mbid: string, openShared = false) {
   const [result, setResult] = useState<ResearchResult | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -181,14 +181,18 @@ export function useResearch(mbid: string) {
       const other = await loadShared(mbid, shared.signal);
       if (cancelled) return;
       setOffer(other?.finishedAt ? other : null);
-      if (!chosen.current) setNeedsChoice(true);
+      // Opened from "Recently searched": that search, at once. The link becomes the artist's own,
+      // so reloading the page asks again like any visit.
+      if (openShared && !chosen.current) history.replaceState(null, '', `#/artista/${mbid}`);
+      if (openShared && other?.finishedAt && !chosen.current) run(other.depth ?? 'deep', [], false, other);
+      else if (!chosen.current) setNeedsChoice(true);
     });
     return () => {
       cancelled = true;
       shared.abort();
       ctrl.current?.abort();
     };
-  }, [mbid, run]);
+  }, [mbid, run, openShared]);
 
   /**
    * Starts a search at the chosen level. `again` ("Search again") asks every source anew

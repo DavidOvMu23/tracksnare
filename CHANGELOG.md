@@ -19,6 +19,7 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - **Several artists in one playlist** ("Add another artist" in the playlist wizard): adding the artist's bands to the search replaces it.
 
 ### Changed
+- **"Recently searched" opens that search at once:** a card there opens the shared search with no "Which search?" window (it still shows for the visitor's own artists and new searches). Reloading the page asks again, like any visit.
 - **The original, not only the re-recording:** MusicBrainz credits Robe's vocals on Extremoduro's 2004 re-recordings but not on the 1989–1993 originals, so searching Robe alone found only the "(versión 2004)" takes. A band song without proof for its recording is now theirs when another recording of the same song has it, so the original shows (with "+2 versions"). New searches do it, and the artist alone shown from a saved search with bands does it at once.
 - The artist's photo on the record while searching was squeezed into the label; it is cropped to a square now.
 - **Covers in the 3D orbit lean 25°** instead of standing straight, so the ones at the sides are not seen edge-on as thin slivers.
@@ -39,6 +40,7 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
 
 ### Fixed
+- **"Recently searched" cards count like the page:** cards counted the old way (174 for Robe, whose page shows about 131) are counted again on the server from the search kept, once (shared count version 2).
 - **The playlist wizard says which songs it leaves out of the file, and why:** songs Apple Music no longer plays in the visitor's country (checked when the file is prepared, so the page can still count them) and songs that are the same Apple Music track as another one in the list. Before, the file just had fewer songs than "All" with no word why.
 - **Apple Music's typos are matched:** a title one letter apart from the song's (Apple's "Jugete de Amor" for Extrechinato y Tú's "Juguete de Amor") is its Apple Music track when both last the same, to the second. It used to be left out of the playlist.
 - **The headline with bands added is the artist's own number:** "N songs" counts every song where the artist is heard, the band songs they sing on included (the same number as searching the artist alone), and "+M from the bands" only the band songs they are not shown to be on. Before, the band songs they sing on went into the "+M".

@@ -108,6 +108,16 @@ describe('the shared-search server', () => {
     const recent = await (await handleShared({ method: 'GET', path: 'recent' }, store)).json();
     expect(recent.artists).toMatchObject([{ mbid: MBID, name: 'Robe Iniesta', songs: 1, depth: 'deep' }]);
   });
+  it('a card counted the old way is counted again from the search kept', async () => {
+    const store = kv();
+    await post(store, upload());
+    const list = JSON.parse(store.m.get('recent')!);
+    store.m.set('recent', JSON.stringify(list.map((x: object) => ({ ...x, songs: 99, counted: undefined }))));
+    const recent = await (await handleShared({ method: 'GET', path: 'recent' }, store)).json();
+    expect(recent.artists).toMatchObject([{ mbid: MBID, songs: 1 }]);
+    expect(recent.artists[0].counted).toBeUndefined();
+    expect(JSON.parse(store.m.get('recent')!)[0].songs).toBe(1);
+  });
   it('a search saved earlier keeps its date, expires 90 days after it, and goes in the list by date', async () => {
     const ttls = new Map<string, number | undefined>();
     const store = kv();
