@@ -125,12 +125,13 @@ export default function Artist({ mbid }: { mbid: string }) {
     const c = countByView(songs, { ...DEFAULT_FILTERS, versions: false });
     // Their own and their collaborations, then "+ N" from their bands: together, "All".
     const roles = VIEWS.filter((v) => v.id === 'main' || v.id === 'featured').flatMap((v) => v.roles);
-    const theirsOnly = songTotal(songs.filter((s) => songMatches(s, DEFAULT_FILTERS, roles)));
+    // Only with bands added to the search: alone, the band songs they sing on are their songs.
+    const theirsOnly = bands.length ? songTotal(songs.filter((s) => songMatches(s, DEFAULT_FILTERS, roles))) : c.all;
     return { all: c.all, songs: theirsOnly, fromBands: c.all - theirsOnly, own: c.main, feat: c.featured, prod: c.production, writing: c.writing };
-  }, [songs]);
+  }, [songs, bands.length]);
   const panel = useRef<HTMLElement>(null);
-  // "of the band" or "of the bands": the bands in the search, else the ones they belong to.
-  const bandCount = bands.length || (a?.identities.filter((i) => i.kind === 'group').length ?? 0);
+  // "from the band" or "from the bands" (the bands added to the search).
+  const bandCount = bands.length;
   // While searching, counted like the numbers above (songs where they are heard, each once).
   const found = useMemo(() => Math.max(foundCount(all ?? []), stats.all), [all, stats.all]);
   // Songs where they are heard that are not shown, counted the same way: not on any streaming
