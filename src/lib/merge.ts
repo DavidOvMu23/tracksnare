@@ -1,7 +1,7 @@
 import type { AppleMatch } from './apple';
 import { splitArtistCredit, type MBCredit } from './credits';
 import { albumKey, splitNames, durationsClose, earlier, isImitation, key, parseTitle, yearOf } from './normalize';
-import { songKey } from './songKey';
+import { isTake, songKey } from './songKey';
 import { ROLE_ORDER, type Confidence, type Credit, type Evidence, type PlatformLinks, type Release, type Role, type Song, type Source } from './types';
 
 /**
@@ -605,4 +605,33 @@ export function withoutDeezerMedia<R extends { songs: Song[]; artist?: { image?:
       deezer: s.deezer && { id: s.deezer.id, url: s.deezer.url, durationMs: s.deezer.durationMs, explicit: s.deezer.explicit },
     })),
   };
+}
+
+/**
+ * Each song at its record's first release. MusicBrainz often lists only a reissue for some
+ * songs of a record and the first edition for others: most of Extremoduro's "Rock transgresivo"
+ * (1989) is dated by its 1994 reissue, so those songs showed and sorted in 1994, after records
+ * of 1991–1993. A studio original whose record (same name, same artist) came out earlier on another
+ * of the artist's songs takes that date. Official releases only; never a later date.
+ */
+export function withRecordDates(songs: Song[]): Song[] {
+  const artistOf = (s: Song) => key(s.mainArtists[0] ?? s.artistCredit);
+  const first = new Map<string, string>();
+  for (const s of songs)
+    for (const r of s.releases) {
+      if (!r.date || (r.status && r.status !== 'Official') || r.id.startsWith('genius-album:')) continue;
+      const k = `${albumKey(r.title)}|${artistOf(s)}`;
+      const d = earlier(first.get(k), r.date);
+      if (d) first.set(k, d);
+    }
+  let changed = false;
+  const out = songs.map((s) => {
+    // Studio originals only: a re-recording ("versión 2004") or an instrumental is of its own year.
+    if (!s.album?.title || !s.date || isTake(s)) return s;
+    const d = first.get(`${albumKey(s.album.title)}|${artistOf(s)}`);
+    if (!d || earlier(d, s.date) !== d || d === s.date || yearOf(d) === yearOf(s.date)) return s;
+    changed = true;
+    return { ...s, date: d, year: yearOf(d) };
+  });
+  return changed ? out : songs;
 }

@@ -18,6 +18,7 @@ import { artistPhoto, type Photo } from '../lib/photo';
 import { useArtistPreview } from '../lib/preview';
 import { albumKey } from '../lib/normalize';
 import { download, fileSlug, toCsv, toJson, toM3u } from '../lib/exporters';
+import { withRecordDates } from '../lib/merge';
 import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, foundCount, recordingsBySong, songMatches, songTotal, VIEWS, type Filters } from '../lib/filters';
 import { listJoin, tx, useLang, useT, type Dict } from '../lib/i18n';
 import { getDepth, usePlatforms } from '../lib/prefs';
@@ -64,7 +65,8 @@ export default function Artist({ mbid, openShared = false }: { mbid: string; ope
   // Only songs on the visitor's platforms (or on any platform if they chose none):
   // the goal is building playlists there.
   const mine = usePlatforms();
-  const all = result?.songs;
+  // Each song at its record's first release (the list, the counts by year and the playlist alike).
+  const all = useMemo(() => (result ? withRecordDates(result.songs) : undefined), [result]);
   const checked = result?.checked;
   const streaming = useMemo(() => (all ?? []).filter((s) => s.onStreaming), [all]);
   const songs = useMemo(() => streaming.filter((s) => onMyPlatforms(s, mine, checked)), [streaming, mine, checked]);

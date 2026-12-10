@@ -56,3 +56,17 @@ describe('order by date', () => {
     expect(order.slice(3)).toEqual(['Desidia', 'Sin dios ni amo']);
   });
 });
+
+import { withRecordDates } from '../src/lib/merge';
+describe("songs at their record's first release", () => {
+  const rel = (title: string, date: string) => ({ id: `${title}${date}`, title, date, secondary: [], status: 'Official' });
+  const rt = { id: 'rt', title: 'Rock transgresivo' } as Song['album'];
+  it('moves a studio original dated by a reissue to the first release, not a re-recording', () => {
+    const reissued = { ...song('Romperás', { date: '1994-08-26', album: rt }), releases: [rel('Rock transgresivo', '1994-08-26')] };
+    const first = { ...song('Jesucristo García', { date: '1989-01-01', album: rt }), releases: [rel('Rock Transgresivo', '1989-01-01'), rel('Rock transgresivo', '1994-08-26')] };
+    const take = { ...song('Arrebato (versión 2004)', { baseTitle: 'Arrebato', version: 'Versión', date: '2004-11-15', album: rt }), releases: [rel('Rock transgresivo', '2004-11-15')] };
+    const out = withRecordDates([reissued, first, take]);
+    expect(out.map((s) => s.date)).toEqual(['1989-01-01', '1989-01-01', '2004-11-15']);
+    expect(out[0].year).toBe(1989);
+  });
+});
