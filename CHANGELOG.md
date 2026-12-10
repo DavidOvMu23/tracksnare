@@ -2,22 +2,22 @@
 
 Notable changes to Tracksnare. Dates are when the change landed on `main`.
 
-## Unreleased
+## 2026-12-11
 
 ### Added
 - **Sound of the playlist: original or remastered.** The playlist wizard asks for the sound: *Original* (each song in its original recording, as before) or *Remastered*: each song in its remaster or later re-recording when there is one (Extremoduro's "versión 2004", found in the search; otherwise a remastered record of the artist on Apple Music, looked up when the file is prepared), and the original when there is none. Same songs, same count and the very same order with either: a remaster goes where its original goes (its date and its place on its record). Step 3 says how many go remastered.
+
+### Fixed
+- **Songs dated by a reissue take their record's first release:** MusicBrainz lists only the 1994 reissue for most songs of Extremoduro's "Rock transgresivo" (1989), so they showed under 1994 on the artist page. A studio original whose record (same name, same artist) came out earlier on another of the artist's songs now takes that date, on the page and in the playlist; re-recordings and instrumentals keep their own year.
+- **Records ordered by their first release:** a playlist ordered by date places each record at its first release under that name, not at the date most of its songs carry: MusicBrainz dates most of Extremoduro's "Rock transgresivo" (1989) by its 1994 reissue, so it went after 1993's "¿Dónde están mis amigos?" and "Amor castúo" (1990) came first.
+- **Playlist wizard warnings fold:** "N songs are not in the file" and "N songs could not be matched to their Apple Music name" are one line each; the songs show when it is opened (all of them, in a scrolling list), instead of up to 12 spread over the step. The songs in those lists no longer take the steps' numbered circles, which also numbered the steps wrong ("Open Soundiiz" came out as step 4).
+
+## 2026-12-10
+
+### Added
 - **Shared searches:** a finished search is shared, so the next visitor who opens that artist can use it at once: the "Which search?" window, now shown every time an artist is opened (with the bands to add). For an artist already searched in the browser it asks **which search to see** instead: the search as it was made (with its bands) or the artist alone, both at once (the original stays saved), with "Make another search" below, which swaps the searches already made for the level and bands (with a link back to them). It marks the levels the saved or shared search covers, and a switch searches from scratch instead. A saved search over a week old is no longer redone on its own: the window says how old it is. The home page has a **Recently searched** list (a compact list, below the visitor's own artists), and the playlist wizard reuses shared searches too. Uploads are rebuilt and checked on the server (known fields, safe links, the artist checked on MusicBrainz, 30 a day per address) and carry no Deezer or Discogs data. Searches already saved in the browser (last 90 days) are shared too, in the background, keeping their date. Shared searches expire 90 days after they were made. Needs a Cloudflare KV binding `SHARED` (see docs/DEPLOY.md).
 - **Add the artist's bands to the search:** the "Which search?" window lists the artist's bands (from MusicBrainz) to tick. A ticked band's songs all come in, even with no proof the artist is on them, under a new **Their bands** tab and in *All* (not in the headline count), and the playlist wizard picks them by default. Unticked bands' songs only count with that proof, as before. The choice is kept and preselected next time (result version 32). Each band is a search of its own, saved and shared under the band: adding a band to an artist already searched (by you or anyone) only searches the band, a band someone searched this week loads at once, and a search with bands is shared as the artist alone, so whoever wants just the artist gets it. A **Bands** button on the artist page adds or removes bands without searching the artist again. The bands added also show among *Your artists* on the home page.
 - **Faster first searches:** MusicBrainz answers go through the proxy and Cloudflare's shared cache (one day), and answers from that cache skip MusicBrainz's one-second pace. The browser asks MusicBrainz directly whenever the proxy is missing or fails.
-- **Artist photos** from Wikimedia Commons, found through Wikidata by the artist's MusicBrainz or Apple Music ID (never by a loose name match), on the artist page, the trending strip and the recent searches. Each photo shows its author and license; all photos shown are listed on a new **photo credits** page (`#/fotos`).
-- **Trending artists** on the home page, from Apple Music's most-played chart (served by the proxy, cached 6 hours).
-- **30-second previews** in the song sheet, next to the Apple Music badge. The sheet shows the large cover.
-- **Licenses page** (`#/licencias`) with the open-source libraries in the build and their licenses.
-- Apple Music badge in Spanish for Spanish visitors.
-- "Data provided by Discogs / Genius" links next to their data, and Discogs' notice in the footer, legal page and README.
-
-### Removed
-- **Several artists in one playlist** ("Add another artist" in the playlist wizard): adding the artist's bands to the search replaces it.
 
 ### Changed
 - **"Recently searched" opens that search at once:** a card there opens the shared search with no "Which search?" window (it still shows for the visitor's own artists and new searches). Reloading the page asks again, like any visit.
@@ -33,17 +33,11 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - **Songs, not recordings:** the counts, the tabs and the list show each song once, in its original studio recording, with "+2 versions" next to it (a tap shows them). The same title by the same artist is one song: its live version, instrumental and re-recordings ("Amor castúo (versión 2004)") no longer count again (Robe with his bands: 228 → 163). A filter shows every recording. The playlist also takes each song once unless "Also include live, instrumental and re-recorded versions" is on, and opened from *All* it takes the same songs, so both counts match. The cards in *Your artists* and *Recently searched* count the same way (older counts are redone once, from the saved search).
 - **Singing in their own band is not a collaboration:** a band song where MusicBrainz credits the artist's vocals goes under *Their bands*, not *Collabs* (Robe on Extremoduro: 89 → 11 collaborations). The headline count matches *All*.
 - **Lighter home page:** the artist, legal, licenses and photo-credit pages, the song sheet and the playlist wizard load on demand, and the home page no longer loads the search engine (main script 539 → 427 kB, 183 → 147 kB compressed).
-- Deezer only gives data now (performers, ISRC, length, date): its covers, previews and pictures are no longer used, its answers are only kept in memory, and the ones saved by old versions are deleted once.
-- Discogs data is cached at most 6 hours, and older saved Discogs data is no longer shown.
-- Photos are cropped keeping the upper part (faces were cut), in the 3D orbit too.
-- The stats on the artist page stay in one row on wide screens.
-- Songs Apple Music no longer finds stay in the playlist file without the old track ID, so Soundiiz looks them up by name.
-- The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
+
+### Removed
+- **Several artists in one playlist** ("Add another artist" in the playlist wizard): adding the artist's bands to the search replaces it.
 
 ### Fixed
-- **Songs dated by a reissue take their record's first release:** MusicBrainz lists only the 1994 reissue for most songs of Extremoduro's "Rock transgresivo" (1989), so they showed under 1994 on the artist page. A studio original whose record (same name, same artist) came out earlier on another of the artist's songs now takes that date, on the page and in the playlist; re-recordings and instrumentals keep their own year.
-- **Records ordered by their first release:** a playlist ordered by date places each record at its first release under that name, not at the date most of its songs carry: MusicBrainz dates most of Extremoduro's "Rock transgresivo" (1989) by its 1994 reissue, so it went after 1993's "¿Dónde están mis amigos?" and "Amor castúo" (1990) came first.
-- **Playlist wizard warnings fold:** "N songs are not in the file" and "N songs could not be matched to their Apple Music name" are one line each; the songs show when it is opened (all of them, in a scrolling list), instead of up to 12 spread over the step. The songs in those lists no longer take the steps' numbered circles, which also numbered the steps wrong ("Open Soundiiz" came out as step 4).
 - **Apple Music's censored titles are the same song:** "P**a" (Extremoduro, *Grandes éxitos y fracasos*) and "Segundo movimiento: M****a de filosofía" (Robe) were counted apart from "Puta" and "…Mierda de filosofía", and the playlist file then dropped one of each (169 on the page, 167 in the file). A censored title now joins the song it hides (each * one letter, and the same length within 8 s), and of two equal copies the one with its Apple Music track is the one shown and exported (count version 7, shared count version 4).
 - **The page counts exactly what the playlist file holds:** recordings that are one Apple Music track count as one song (the file can only hold that track once), and the file no longer drops a song because Apple Music gives it the same name as another one (two songs called "Intro" both go): it groups songs as the page does. Checked on Robe with and without his bands, on Apple Music and on any platform: "All", the wizard and the file give the same number (count version 6, shared count version 3).
 - **"Recently searched" cards count like the page:** cards counted the old way (174 for Robe, whose page shows about 131) are counted again on the server from the search kept, once (shared count version 2).
@@ -58,6 +52,26 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - The covers orbiting the artist always fill the whole orbit: with few covers they repeat (far apart), and new ones found during the search take the copies' places. Before, an artist with few albums got rows with one or two covers.
 - Cards of artists with no free photo show their initials on a record, centred, instead of large letters in a corner.
 - Vite warned that `vite.config.ts` imported the proxy without a file extension.
+
+## 2026-12-09
+
+### Added
+- **Artist photos** from Wikimedia Commons, found through Wikidata by the artist's MusicBrainz or Apple Music ID (never by a loose name match), on the artist page, the trending strip and the recent searches. Each photo shows its author and license; all photos shown are listed on a new **photo credits** page (`#/fotos`).
+- **Trending artists** on the home page, from Apple Music's most-played chart (served by the proxy, cached 6 hours).
+- **30-second previews** in the song sheet, next to the Apple Music badge. The sheet shows the large cover.
+- **Licenses page** (`#/licencias`) with the open-source libraries in the build and their licenses.
+- Apple Music badge in Spanish for Spanish visitors.
+- "Data provided by Discogs / Genius" links next to their data, and Discogs' notice in the footer, legal page and README.
+
+### Changed
+- Deezer only gives data now (performers, ISRC, length, date): its covers, previews and pictures are no longer used, its answers are only kept in memory, and the ones saved by old versions are deleted once.
+- Discogs data is cached at most 6 hours, and older saved Discogs data is no longer shown.
+- Photos are cropped keeping the upper part (faces were cut), in the 3D orbit too.
+- The stats on the artist page stay in one row on wide screens.
+- Songs Apple Music no longer finds stay in the playlist file without the old track ID, so Soundiiz looks them up by name.
+- The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
+
+### Fixed
 - **Albums out of order in the playlist:** Apple often has several albums with the same name and a different order ("JACKBOYS 2" with 17, 18 and 7 tracks), and songs linked to different ones went in mixed up; songs linked only to the album page went last. A record's songs now follow its most complete edition.
 - **Clean versions where the original exists:** when only Apple's clean copy was known and Deezer could not lead to the original, the clean one went in. The original is now also looked for in the artist's own album list on Apple Music, where it shows even when Apple's search hides it ("Birds In The Trap Sing McKnight").
 - **Two songs with the same title** were joined through a copy with no length (Genius, Discogs), so one went missing (Yeat's two "Last Day"). Copies without a length now join last, the song on their own album first, and never two songs whose lengths disagree, unless they are on the same record (versions of one song on a bonus disc stay one song).
@@ -65,9 +79,6 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - Artist photos loaded slowly or not at all: thumbnails now use Wikimedia's standard widths, the home strip loads its photos at once, and its lookups run in parallel. Namesakes ("Andy Williams") get a photo when one is far better known.
 - Entrance animations played twice on some cards.
 - The platform picker leftovers are gone; Tracksnare is Apple Music only for now.
-
-### Docs
-- Documentation for contributors: README, CONTRIBUTING, architecture, deployment, roadmap, privacy, issue and pull request templates. Architecture explains covers, previews, photos and each source's terms.
 
 ## 2026-12-08
 
@@ -88,6 +99,9 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
   - Same-date songs keep their record's track order.
 - Instrumental versions no longer count as songs where the artist sings.
 - Artist suggestions appear at once even while a long search is running.
+
+### Docs
+- Documentation for contributors: README, CONTRIBUTING, architecture, deployment, roadmap, privacy, issue and pull request templates. Architecture explains covers, previews, photos and each source's terms.
 
 ## 2026-12-07
 
