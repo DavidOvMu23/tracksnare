@@ -143,7 +143,7 @@ export default function Artist({ mbid }: { mbid: string }) {
       <section className="stage-hero">
         <OrbitStage photo={photo} own={ownCovers} covers={coverUrls} fallback={<Avatar name={name ?? '…'} src={photo} className="artist-photo" />} />
         <div className="stage-copy wrap">
-          <h1 ref={title} key={name ?? ''}>{name ?? '…'}</h1>
+          <h1 ref={title} key={name ?? ''} style={{ '--fit': titleFit(name ?? '') } as React.CSSProperties}>{name ?? '…'}</h1>
           {a && (
             <div className="facts">
               {[a.type === 'Group' ? t.group : t.artist, a.country, a.lifeSpan?.begin && t.since(a.lifeSpan.begin.slice(0, 4))].filter(Boolean).join(' · ')}
@@ -586,6 +586,16 @@ function DepthPicker({ mode, mbid, current, currentBands, onPick, onClose }: { m
   );
 }
 
+
+/**
+ * How much the artist's name shrinks so its longest word fits on one line (about 9 letters fit at
+ * full size) and a long name does not take too many lines: "Extrechinato y Tú" → 0.75.
+ */
+function titleFit(name: string): number {
+  const longest = Math.max(0, ...name.split(/\s+/).map((w) => [...w].length));
+  const total = [...name].length;
+  return Math.max(0.4, Math.min(1, 9 / Math.max(1, longest), total > 20 ? Math.sqrt(20 / total) : 1));
+}
 
 /** "18 min 32 s", "45 s", "1 h 05 min". */
 const duration = (ms: number) => {

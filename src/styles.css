@@ -257,7 +257,8 @@ div.card-photo { isolation: isolate; }
 .stage-copy { position: relative; z-index: 2; padding-top: 120px; padding-bottom: 56px; }
 .stage-copy > * { max-width: 680px; }
 .stage-copy > .stats { max-width: none; }
-.stage-hero h1 { margin: 0; font-size: clamp(54px, 8.6vw, 150px); line-height: .88; font-weight: 820; letter-spacing: -0.06em; overflow-wrap: anywhere; text-wrap: balance; }
+/* --fit shrinks long names (titleFit in Artist.tsx) so words are never split in the middle. */
+.stage-hero h1 { margin: 0; font-size: calc(clamp(54px, 8.6vw, 150px) * var(--fit, 1)); line-height: .88; font-weight: 820; letter-spacing: -0.06em; overflow-wrap: break-word; text-wrap: balance; }
 .stage-fallback { position: absolute; right: var(--gutter); top: 50%; transform: translateY(-50%); }
 .artist-photo { width: clamp(200px, 28vw, 380px); height: clamp(200px, 28vw, 380px); border-radius: 50%; object-fit: cover; font-size: 80px; box-shadow: 0 0 0 2px var(--accent); }
 .facts { margin-top: 14px; color: var(--fg-2); font-size: 16px; }

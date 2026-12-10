@@ -4,7 +4,7 @@ import { ignoreCacheBefore } from './http';
 import { getDepth, getPlatforms, setDepth } from './prefs';
 import { RESULT_VERSION, research, resolveLinkedApple } from './research';
 import { redateSaved, withoutDeezerMedia, withoutStaleDiscogs } from './merge';
-import { loadResult, rememberArtist, saveResult } from './store';
+import { loadResult, recentArtists, rememberArtist, saveResult } from './store';
 import { SHARED_FRESH_MS } from './shared';
 import { loadShared, shareResult } from './sharedClient';
 import { artistOnly, combine } from './bands';
@@ -119,6 +119,8 @@ export function useResearch(mbid: string) {
         const name = artist.artist.identities.find((x) => x.id === id)?.name ?? '';
         const part = await bandSearch(id, level, fresh, c.signal, (r) => !c.signal.aborted && setResult(combine(artist, [...parts, r])), report(name, i === withBands.length - 1));
         parts.push(part);
+        // Also among the visitor's artists (saved here, it opens at once); the artist goes first.
+        remember(part);
         if (!c.signal.aborted) setResult(combine(artist, parts));
       }
       const final = combine(artist, parts);
@@ -149,6 +151,11 @@ export function useResearch(mbid: string) {
         setShown(saved.depth ?? 'deep');
         setBands(saved.bands ?? []);
         setProgress({ phase: 'done', message: 'Listo', ratio: 1, songs: saved.songs.length });
+        // Its bands too, when saved here and not listed yet (searches made before they were listed).
+        const listed = new Set(recentArtists().map((x) => x.mbid));
+        const missing = (await Promise.all((saved.bands ?? []).filter((id) => !listed.has(id)).map((id) => loadResult(id)))).filter((b): b is ResearchResult => !!b?.finishedAt);
+        if (cancelled) return;
+        missing.forEach(remember);
         remember(saved);
         // Saved before songs with only a Genius/MusicBrainz link were checked against Apple Music:
         // checked now (seconds), so none of them is hidden or kept by mistake.
