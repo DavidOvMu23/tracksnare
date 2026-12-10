@@ -266,7 +266,7 @@ div.card-photo { isolation: isolate; }
 .with-bands { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .bands-more { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .bands-more:hover { background: rgba(200, 255, 61, .08); }
-.band-chip { padding: 5px 12px; border-radius: 999px; background: transparent; border: 1px solid var(--accent); color: var(--accent); font-size: 14px; font-weight: 700; text-decoration: none; }
+.band-chip { cursor: pointer; font-family: inherit; padding: 5px 12px; border-radius: 999px; background: transparent; border: 1px solid var(--accent); color: var(--accent); font-size: 14px; font-weight: 700; text-decoration: none; }
 .band-chip:hover { background: rgba(200, 255, 61, .08); }
 /* One row of numbers (they only wrap on narrow phones): size and gaps shrink to fit five. */
 .stats { display: flex; flex-wrap: nowrap; gap: 14px clamp(16px, 2.2vw, 34px); margin-top: 30px; }
@@ -276,6 +276,8 @@ div.card-photo { isolation: isolate; }
 .stat b { font-size: clamp(30px, 3.4vw, 54px); font-weight: 800; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--fg-3); font-size: 13px; font-weight: 600; margin-top: 4px; }
 .stat.lead b { color: var(--accent); }
+/* "+ 86 from the bands": added to the songs before it. */
+.stat.plus b::before { content: '+'; margin-right: .04em; }
 .names-line { margin-top: 12px; color: var(--fg-2); font-size: 14px; }
 .stats + .names-line, .facts + .names-line { margin-top: 24px; }
 .names-line .k { color: var(--fg-3); margin-right: 6px; }

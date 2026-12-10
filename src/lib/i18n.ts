@@ -88,6 +88,8 @@ const es = {
   // Artist page
   since: (y: string) => `desde ${y}`,
   statsSongs: 'canciones',
+  statsFromBands: (bands: number): string => (bands === 1 ? 'del grupo' : 'de los grupos'),
+  bandSongsHere: (b: string) => `Ver aquí las canciones de ${b}`,
   statsOwn: 'suyas',
   statsFeat: 'colaboraciones',
   statsProd: 'producciones',
@@ -377,6 +379,8 @@ const en: Dict = {
   artist: 'Artist',
   since: (y) => `since ${y}`,
   statsSongs: 'songs',
+  statsFromBands: (bands: number) => (bands === 1 ? 'from the band' : 'from the bands'),
+  bandSongsHere: (b: string) => `See ${b}'s songs here`,
   statsOwn: 'their own',
   statsFeat: 'collaborations',
   statsProd: 'productions',

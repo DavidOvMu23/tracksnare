@@ -123,15 +123,21 @@ export default function Artist({ mbid }: { mbid: string }) {
   // Songs, not recordings: a live version or a re-recording is the same song (as in the tabs).
   const stats = useMemo(() => {
     const c = countByView(songs, { ...DEFAULT_FILTERS, versions: false });
-    return { songs: c.all, own: c.main, feat: c.featured, prod: c.production, writing: c.writing };
+    // Their own and their collaborations, then "+ N" from their bands: together, "All".
+    const roles = VIEWS.filter((v) => v.id === 'main' || v.id === 'featured').flatMap((v) => v.roles);
+    const theirsOnly = songTotal(songs.filter((s) => songMatches(s, DEFAULT_FILTERS, roles)));
+    return { all: c.all, songs: theirsOnly, fromBands: c.all - theirsOnly, own: c.main, feat: c.featured, prod: c.production, writing: c.writing };
   }, [songs]);
+  const panel = useRef<HTMLElement>(null);
+  // "of the band" or "of the bands": the bands in the search, else the ones they belong to.
+  const bandCount = bands.length || (a?.identities.filter((i) => i.kind === 'group').length ?? 0);
   // While searching, counted like the numbers above (songs where they are heard, each once).
-  const found = useMemo(() => Math.max(foundCount(all ?? []), stats.songs), [all, stats.songs]);
+  const found = useMemo(() => Math.max(foundCount(all ?? []), stats.all), [all, stats.all]);
   // Songs where they are heard that are not shown, counted the same way: not on any streaming
   // platform, or not on the visitor's.
-  const onStreaming = useMemo(() => Math.max(foundCount(streaming), stats.songs), [streaming, stats.songs]);
+  const onStreaming = useMemo(() => Math.max(foundCount(streaming), stats.all), [streaming, stats.all]);
   const hidden = found - onStreaming;
-  const hiddenMine = onStreaming - stats.songs;
+  const hiddenMine = onStreaming - stats.all;
   // "+2 versions" on a song while each song is shown once.
   const recordings = useMemo(() => recordingsBySong(songs.filter((s) => songMatches(s, { ...filters, query: '' }))), [songs, filters]);
 
@@ -165,7 +171,13 @@ export default function Artist({ mbid }: { mbid: string }) {
             const shown = showBands || names.length <= 2 ? names : names.slice(0, 2);
             return (
               <div className="with-bands">
-                {shown.map((b) => <a key={b.id} className="band-chip" href={`#/artista/${b.id}`}>+ {b.name}</a>)}
+                {/* Not a link to the band's page (that would leave this search): its songs, here. */}
+                {shown.map((b) => (
+                  <button key={b.id} className="band-chip" title={t.bandSongsHere(b.name)} onClick={() => {
+                    set({ view: 'band', query: b.name });
+                    panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}>+ {b.name}</button>
+                ))}
                 {names.length > shown.length && (
                   <button className="bands-more" onClick={() => setShowBands(true)}>{t.nMore(names.length - shown.length)}</button>
                 )}
@@ -196,6 +208,7 @@ export default function Artist({ mbid }: { mbid: string }) {
             <div className="stats">
               {([
                 [stats.songs, t.statsSongs, 'lead'],
+                ...(stats.fromBands > 0 ? [[stats.fromBands, t.statsFromBands(bandCount), 'lead plus']] : []),
                 [stats.own, t.statsOwn, ''],
                 [stats.feat, t.statsFeat, ''],
                 [stats.prod, t.statsProd, ''],
@@ -293,14 +306,14 @@ export default function Artist({ mbid }: { mbid: string }) {
 
       {running && progress && (
         <div className="progress-card" role="status">
-          <RecordProgress ratio={progress.ratio} found={found} confirmed={stats.songs} photo={photo} />
+          <RecordProgress ratio={progress.ratio} found={found} confirmed={stats.all} photo={photo} />
           <div className="text">
             <div className="msg">{tx(progress.message, lang)}</div>
             <div className="progress-stats">
-              <BigStat n={stats.songs} label={t.progressConfirmed} tone="lead" />
+              <BigStat n={stats.all} label={t.progressConfirmed} tone="lead" />
               <BigStat n={found} label={t.progressFound} tone="" />
             </div>
-            <div className="sub">{found > 0 ? t.foundSoFar(stats.songs, found) : t.searchingAll}</div>
+            <div className="sub">{found > 0 ? t.foundSoFar(stats.all, found) : t.searchingAll}</div>
             <div className="bar"><div style={{ width: `${Math.max(4, progress.ratio * 100)}%` }} /></div>
             <SearchClock message={progress.message} />
             <div className="deep-note">{t.coversNote}</div>
@@ -309,7 +322,7 @@ export default function Artist({ mbid }: { mbid: string }) {
       )}
 
       {songs.length > 0 && (
-        <section className="panel">
+        <section className="panel" ref={panel}>
           <nav className="tab-bar" aria-label={t.contributionType}>
             {VIEWS.filter((v) => v.id !== 'band' || counts.band > 0 || filters.view === 'band').map((v) => (
               <button key={v.id} className={`tab ${filters.view === v.id ? 'on' : ''}`} title={viewHint(t, v.id)} onClick={() => set({ view: v.id })}>
