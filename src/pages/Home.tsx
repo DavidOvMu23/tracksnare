@@ -35,10 +35,11 @@ export default function Home() {
       // (Loaded only then: the home page does not load the search code.)
       const old = list.filter((x) => x.counted !== RECENT_COUNT_VERSION);
       if (old.length) {
-        void import('../lib/filters').then(async ({ countOn, COUNT_VERSION }) => {
+        void Promise.all([import('../lib/filters'), import('../lib/bands')]).then(async ([{ countOn, COUNT_VERSION }, { rejoined }]) => {
           for (const a of old) {
-            const r = await loadResult(a.mbid);
-            if (!r || ctrl.signal.aborted) continue;
+            const stored = await loadResult(a.mbid);
+            if (!stored || ctrl.signal.aborted) continue;
+            const r = await rejoined(stored, loadResult);
             const songs = countOn(r, getPlatforms());
             recountArtist(a.mbid, songs, COUNT_VERSION);
             setRecent((l) => l.map((x) => (x.mbid === a.mbid ? { ...x, songs } : x)));

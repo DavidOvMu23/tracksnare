@@ -5,7 +5,7 @@
  * Robe is reused by whoever adds Extremoduro to it (only Extremoduro is searched then), and a
  * search of Robe with Extremoduro gives a search of Robe alone to whoever wants just that.
  */
-import { bandOnly, type Credit, type ResearchResult, type Song } from './types';
+import { bandOnly, type Credit, type ResearchResult, type Role, type Song } from './types';
 
 /** Starts the note about the group songs left out: research.ts's, or combine's. */
 const LEFT_OUT = /^(Se han dejado fuera \d+|No se incluyen las) canciones de /;
@@ -19,10 +19,13 @@ function groupNote(r: ResearchResult, added: Set<string>): string[] {
   return notes;
 }
 
-/** The artist's own part of a search: without the songs of their bands. */
+/** The artist's own part of a search: without the songs of their bands (nor what they added to theirs). */
 export function artistOnly(r: ResearchResult): ResearchResult {
-  if (!r.bands?.length && !r.songs.some(bandOnly)) return r;
-  return { ...r, songs: r.songs.filter((s) => !bandOnly(s)), bands: [], notes: r.bands?.length ? groupNote(r, new Set()) : r.notes };
+  if (!r.bands?.length && !r.songs.some((s) => s.roles.includes('band'))) return r;
+  const songs = r.songs
+    .filter((s) => !bandOnly(s))
+    .map((s) => (s.roles.includes('band') ? { ...s, roles: s.roles.filter((x) => x !== 'band'), credits: s.credits.filter((c) => c.role !== 'band') } : s));
+  return { ...r, songs, bands: [], notes: r.bands?.length ? groupNote(r, new Set()) : r.notes };
 }
 
 /** The songs a band sings (main or featured) in its own search, as band songs of the artist. */
@@ -41,31 +44,64 @@ export function bandSongs(band: ResearchResult): Song[] {
     });
 }
 
+/** Roles where the artist is heard on the song: a band song adds nothing to those. */
+const HEARD: Role[] = ['main', 'featured', 'vocals', 'group'];
+
+/**
+ * The same recording found by the artist's search and by a band's: the artist's copy stays, with
+ * what the band's adds. A song they only wrote or produced (MusicBrainz does not say they sing
+ * on it: Robe on Extremoduro's "Romperás") becomes a band song too, and the band's search may
+ * have found it on Apple Music when the artist's did not ("Golfa").
+ */
+function withBandCopy(own: Song, band: Song): Song {
+  const heard = own.roles.some((r) => HEARD.includes(r));
+  return {
+    ...own,
+    apple: own.apple ?? band.apple,
+    onStreaming: own.onStreaming || band.onStreaming,
+    isrcs: [...new Set([...own.isrcs, ...band.isrcs])],
+    ...(heard ? {} : { credits: [...own.credits, ...band.credits], roles: [...own.roles, 'band' as Role] }),
+  };
+}
+
 /**
  * The artist's search with the songs of the given bands' searches. A band song the artist is
- * already on (found by their own search) stays theirs, once.
+ * already on (found by their own search) stays theirs, once, with what the band's copy adds.
  */
 export function combine(artist: ResearchResult, bands: ResearchResult[]): ResearchResult {
   const own = artistOnly(artist);
   if (!bands.length) return own;
-  const seen = { ids: new Set<string>(), recordings: new Set<string>(), isrcs: new Set<string>(), apple: new Set<string>() };
-  const known = (s: Song) =>
-    seen.ids.has(s.id) || s.recordingIds.some((x) => seen.recordings.has(x)) || s.isrcs.some((x) => seen.isrcs.has(x)) || (!!s.apple?.url && seen.apple.has(s.apple.url));
-  const add = (s: Song) => {
-    seen.ids.add(s.id);
-    s.recordingIds.forEach((x) => seen.recordings.add(x));
-    s.isrcs.forEach((x) => seen.isrcs.add(x));
-    if (s.apple?.url) seen.apple.add(s.apple.url);
-  };
-  own.songs.forEach(add);
-  const extra: Song[] = [];
+  const songs = [...own.songs];
+  // Where each recording is in `songs`: by id, recording, ISRC and Apple Music track.
+  const where = new Map<string, number>();
+  const keys = (s: Song) => [`id:${s.id}`, ...s.recordingIds.map((x) => `rec:${x}`), ...s.isrcs.map((x) => `isrc:${x}`), ...(s.apple?.url ? [`apple:${s.apple.url}`] : [])];
+  const add = (s: Song, i: number) => keys(s).forEach((k) => !where.has(k) && where.set(k, i));
+  songs.forEach(add);
   for (const b of bands) {
     for (const s of bandSongs(b)) {
-      if (known(s)) continue;
-      add(s);
-      extra.push(s);
+      const i = keys(s).map((k) => where.get(k)).find((x) => x !== undefined);
+      if (i !== undefined) {
+        // Only the artist's own copy takes the band's (a band's copy found twice stays as it is).
+        if (i < own.songs.length) songs[i] = withBandCopy(songs[i], s);
+        add(songs[i], i);
+        continue;
+      }
+      songs.push(s);
+      add(s, songs.length - 1);
     }
   }
   const ids = new Set(bands.map((b) => b.artist.mbid));
-  return { ...own, songs: [...own.songs, ...extra], notes: groupNote(own, ids), bands: [...ids] };
+  return { ...own, songs, notes: groupNote(own, ids), bands: [...ids] };
+}
+
+/**
+ * A saved search with bands, joined again from the pieces saved in this browser (the artist's
+ * and each band's): searches saved before a fix to how they are joined show it at once.
+ * Unchanged when a piece is missing.
+ */
+export async function rejoined(r: ResearchResult, load: (mbid: string) => Promise<ResearchResult | undefined>): Promise<ResearchResult> {
+  if (!r.bands?.length) return r;
+  const parts = await Promise.all(r.bands.map((id) => load(id)));
+  if (parts.some((p) => !p?.finishedAt)) return r;
+  return { ...combine(r, parts.map((p) => artistOnly(p!))), finishedAt: r.finishedAt, depth: r.depth };
 }

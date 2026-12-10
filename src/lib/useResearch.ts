@@ -6,7 +6,7 @@ import { redateSaved, withoutDeezerMedia, withoutStaleDiscogs } from './merge';
 import { loadResult, recentArtists, rememberArtist, saveResult } from './store';
 import { SHARED_FRESH_MS } from './shared';
 import { loadShared, shareResult } from './sharedClient';
-import { artistOnly, combine } from './bands';
+import { artistOnly, combine, rejoined } from './bands';
 import type { Depth, Progress, ResearchResult } from './types';
 import { COUNT_VERSION, countOn } from './filters';
 
@@ -143,7 +143,9 @@ export function useResearch(mbid: string) {
       if (cancelled) return;
       // Dates taken from Genius leaks in searches saved before that was fixed.
       // Discogs data is not shown once it is more than 6 hours old (its API terms).
-      const saved = stored ? withoutStaleDiscogs(withoutDeezerMedia({ ...stored, songs: redateSaved(stored.songs) })) : stored;
+      const cleaned = stored ? withoutStaleDiscogs(withoutDeezerMedia({ ...stored, songs: redateSaved(stored.songs) })) : stored;
+      const saved = cleaned ? await rejoined(cleaned, loadResult) : cleaned;
+      if (cancelled) return;
       if (saved && stored && JSON.stringify(saved.songs) !== JSON.stringify(stored.songs)) void saveResult(saved);
       if (saved?.finishedAt) {
         setResult(saved);

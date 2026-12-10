@@ -33,6 +33,24 @@ describe('artist + bands', () => {
     expect(s[0].apple?.url).toBe('https://music.apple.com/x?i=1');
   });
 
+  it('a band song the artist only wrote becomes a band song too, with the band copy on Apple Music', () => {
+    // Robe's search: he wrote "Romperás" (no vocals credit) and Apple Music was not found for it.
+    const wrote = search(ROBE, 'Robe', [song('romperas', ['writing'], { isrcs: ['ES1'] }), song('golfa', ['vocals', 'group'], { isrcs: ['ES2'] })]);
+    const band = search(EXTRE, 'Extremoduro', [
+      song('ext-romperas', ['main'], { isrcs: ['ES1'], apple: { url: 'https://music.apple.com/x?i=7' } }),
+      song('ext-golfa', ['main'], { isrcs: ['ES2'], apple: { url: 'https://music.apple.com/x?i=8' } }),
+    ]);
+    const both = combine(wrote, [band]);
+    expect(both.songs.map((x) => x.id)).toEqual(['romperas', 'golfa']);
+    expect(both.songs[0].roles).toEqual(['writing', 'band']);
+    expect(both.songs[0].apple?.url).toBe('https://music.apple.com/x?i=7');
+    // He sings on it: it stays his as it was, only the Apple Music track is taken.
+    expect(both.songs[1].roles).toEqual(['vocals', 'group']);
+    expect(both.songs[1].apple?.url).toBe('https://music.apple.com/x?i=8');
+    // And alone again: the band song added to his is gone.
+    expect(artistOnly(both).songs[0].roles).toEqual(['writing']);
+  });
+
   it('joins them without repeating a song, and names only the bands left out', () => {
     const both = combine(robe, [extremoduro]);
     expect(both.songs.map((x) => x.id)).toEqual(['mine', 'group-proof', 'b1', 'b-feat']);
