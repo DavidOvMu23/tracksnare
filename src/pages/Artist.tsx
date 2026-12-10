@@ -21,7 +21,8 @@ import { download, fileSlug, toCsv, toJson, toM3u } from '../lib/exporters';
 import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, VIEWS, type Filters } from '../lib/filters';
 import { listJoin, tx, useLang, useT, type Dict } from '../lib/i18n';
 import { getDepth, usePlatforms } from '../lib/prefs';
-import { bandOnly, PLATFORM_LABEL, SOURCE_LABEL, type Depth, type Song } from '../lib/types';
+import { bandOnly, PLATFORM_LABEL, SOURCE_LABEL, type Depth, type ResearchResult, type Song } from '../lib/types';
+import { SHARED_FRESH_MS } from '../lib/shared';
 import { RESULT_VERSION } from '../lib/research';
 import { useResearch } from '../lib/useResearch';
 
@@ -42,7 +43,7 @@ function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (
 }
 
 export default function Artist({ mbid }: { mbid: string }) {
-  const { result, progress, error, running, depth, bands, start, retry, setBandsTo, needsChoice, offer, acceptOffer, declineOffer } = useResearch(mbid);
+  const { result, progress, error, running, depth, bands, start, retry, setBandsTo, needsChoice, shared } = useResearch(mbid);
   // Adding or removing bands on a finished search (only the new bands are searched).
   const [bandsEdit, setBandsEdit] = useState(false);
   // Level picker: before a new search, for "Search again" (fresh) and to update an old result.
@@ -79,7 +80,7 @@ export default function Artist({ mbid }: { mbid: string }) {
   // albums, the rest one per album of the songs found (the orbit mixes them, src/lib/orbitMix.ts).
   // Before the first search there is no result yet: the name and photo the suggestions showed
   // fill the stage, and the level question waits until the photo is in place.
-  const { preview, ready: previewReady } = useArtistPreview(mbid, (needsChoice || !!offer) && !result);
+  const { preview, ready: previewReady } = useArtistPreview(mbid, needsChoice && !result);
   const name = a?.name ?? preview?.name;
   // Photo from Wikimedia Commons, with its author and licence (photo.ts).
   const [ph, setPh] = useState<Photo | undefined>();
@@ -353,9 +354,6 @@ export default function Artist({ mbid }: { mbid: string }) {
       {!running && !error && result && songs.length === 0 && <div className="empty">{t.nothingFound}</div>}
 
       {open && <Suspense fallback={null}><SongSheet song={open} onClose={() => setOpen(null)} /></Suspense>}
-      {offer && previewReady && !picker && (
-        <SharedOffer offer={offer} onUse={acceptOffer} onNew={declineOffer} onClose={() => (location.hash = '#/')} />
-      )}
       {bandsEdit && result && (
         <BandsEditor
           mbid={mbid}
@@ -374,9 +372,10 @@ export default function Artist({ mbid }: { mbid: string }) {
           mbid={mbid}
           current={result?.depth}
           currentBands={bands}
-          onPick={(d, withBands) => {
+          shared={picker ? undefined : (shared ?? undefined)}
+          onPick={(d, withBands, base) => {
             setPicker(null);
-            start(d, picker === 'again', withBands);
+            start(d, picker === 'again', withBands, base);
           }}
           // Closing before the first search goes back; otherwise what is there stays.
           onClose={() => (picker ? setPicker(null) : (location.hash = '#/'))}
@@ -442,32 +441,6 @@ function SearchClock({ message }: { message: string }) {
       {t.elapsed(mmss(now - start))}
       {left && ` · ${left}`}
     </div>
-  );
-}
-
-/** Another visitor searched this artist over a week ago: use that search, or search anew. */
-function SharedOffer({ offer, onUse, onNew, onClose }: { offer: NonNullable<ReturnType<typeof useResearch>['offer']>; onUse: () => void; onNew: () => void; onClose: () => void }) {
-  const t = useT();
-  const songs = offer.songs.filter((s) => s.onStreaming && s.apple && !bandOnly(s)).length;
-  return (
-    <>
-      <div className="overlay" onClick={onClose} />
-      <div className="modal depth-modal" role="dialog" aria-label={t.offerTitle}>
-        <button className="close" onClick={onClose} aria-label={t.close}><X size={18} /></button>
-        <h2>{t.offerTitle}</h2>
-        <p className="lead">{t.offerLead(t.ago(Date.now() - (offer.sharedFrom ?? 0)), offer.depth === 'quick' ? t.depthQuick : t.depthDeep, songs)}</p>
-        <div className="options two">
-          <button className="option on" onClick={onUse} autoFocus>
-            <div className="t">{t.offerUse}<span className="tag">{t.offerInstant}</span></div>
-            <div className="d">{t.offerUseD}</div>
-          </button>
-          <button className="option" onClick={onNew}>
-            <div className="t">{t.offerNew}</div>
-            <div className="d">{t.offerNewD}</div>
-          </button>
-        </div>
-      </div>
-    </>
   );
 }
 
@@ -553,10 +526,18 @@ function BandsEditor({ mbid, name, current, onApply, onClose }: { mbid: string; 
   );
 }
 
-function DepthPicker({ mode, mbid, current, currentBands, onPick, onClose }: { mode: 'new' | 'again' | 'update'; mbid: string; current?: Depth; currentBands: string[]; onPick: (d: Depth, bands: string[]) => void; onClose: () => void }) {
+/**
+ * The level (and bands) of a search. `shared`: another visitor's search of the artist, shown on
+ * the levels it can stand for (a deep one does for both) and used when one of them is picked,
+ * unless the visitor asks to search from scratch.
+ */
+function DepthPicker({ mode, mbid, current, currentBands, shared, onPick, onClose }: { mode: 'new' | 'again' | 'update'; mbid: string; current?: Depth; currentBands: string[]; shared?: ResearchResult; onPick: (d: Depth, bands: string[], base?: ResearchResult) => void; onClose: () => void }) {
   const t = useT();
   const last = current ?? getDepth();
   const { bands, chosen, toggle, picked } = useBandChoice(mbid, currentBands);
+  const [scratch, setScratch] = useState(false);
+  const covers = (d: Depth) => !!shared && !scratch && (shared.depth === 'deep' || d === 'quick');
+  const age = shared?.finishedAt ? Date.now() - shared.finishedAt : 0;
   return (
     <>
       <div className="overlay" onClick={onClose} />
@@ -575,12 +556,22 @@ function DepthPicker({ mode, mbid, current, currentBands, onPick, onClose }: { m
         )}
         <div className="options two">
           {(['quick', 'deep'] as const).map((d) => (
-            <button key={d} className={`option ${last === d ? 'on' : ''}`} onClick={() => onPick(d, picked())} autoFocus={last === d}>
+            <button key={d} className={`option ${last === d ? 'on' : ''}`} onClick={() => onPick(d, picked(), covers(d) ? shared : undefined)} autoFocus={last === d}>
               <div className="t">{d === 'quick' ? t.depthQuick : t.depthDeep}{d === 'deep' && <span className="tag">{t.depthMost}</span>}</div>
               <div className="d">{d === 'quick' ? t.depthQuickHint : t.depthDeepHint}</div>
+              {covers(d) && (
+                <div className="shared-ready">{(age < SHARED_FRESH_MS ? t.depthShared : t.depthSharedOld)(shared!.depth === d ? '' : t.depthDeep, t.ago(age))}{chosen.size > 0 && ` ${t.depthSharedBands}`}</div>
+              )}
             </button>
           ))}
         </div>
+        {shared && (
+          <label className="toggle scratch">
+            <input type="checkbox" checked={scratch} onChange={() => setScratch((x) => !x)} />
+            <span className="sw" />
+            {t.depthScratch}
+          </label>
+        )}
       </div>
     </>
   );

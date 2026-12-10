@@ -35,13 +35,14 @@ MusicBrainz allows one request per second, so a big artist's first search spends
 
 ### Shared searches (`lib/shared.ts`, `server/shared.ts`)
 
-A finished search is uploaded (`POST /api/shared/result/<mbid>`) and kept in Cloudflare KV (binding `SHARED`). Whoever opens that artist later without a saved search of their own gets it:
+A finished search is uploaded (`POST /api/shared/result/<mbid>`) and kept in Cloudflare KV (binding `SHARED`). Whoever opens that artist later without a saved search of their own still gets the "Which search?" window (level and bands), where it is offered:
 
-- under a week old: used at once (the page says it is another visitor's search, and "Search again" makes a new one);
-- older: offered, with the choice of making a new search;
+- each level it covers says so (a deep search covers both), with its age (over a week old: their latest releases may be missing), and picking that level opens it at once; only the bands added are searched, each reused if anyone searched it this week;
+- a switch searches from scratch instead;
+- the page then says it is another visitor's search, and "Search again" makes a new one;
 - a saved search of their own that is over a week old is replaced by a shared one from this week instead of being redone.
 
-Searches saved in a browser before sharing existed (or whose upload failed) are uploaded in the background a few seconds after the page loads (`shareSaved`), one by one, and remembered in localStorage so each goes up once; ones over 90 days old are not sent. An upload keeps the date the search was made (never later than now), so an old one is offered rather than used at once, and it never replaces a newer one.
+Searches saved in a browser before sharing existed (or whose upload failed) are uploaded in the background a few seconds after the page loads (`shareSaved`), one by one, and remembered in localStorage so each goes up once; ones over 90 days old are not sent. An upload keeps the date the search was made (never later than now), so its age shows when it is offered, and it never replaces a newer one.
 
 The home page lists the last searches by date (`GET /api/shared/recent`), and the playlist wizard uses a shared search from this week before searching an artist itself.
 

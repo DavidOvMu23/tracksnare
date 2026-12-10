@@ -27,7 +27,7 @@ Streaming apps show an artist's own releases and a handful of "appears on" recor
 - **Originals first:** when Apple Music has an explicit original and a clean version, the playlist gets the original. The clean one is only used when it is the only one.
 - **Two search levels:** *Deep* (no limits, every song checked one by one; big artists can take tens of minutes the first time) and *Quick*. First results appear within seconds in both.
 - **Saved and resumable:** results are kept in your browser and reopen instantly. Searches are refreshed after 7 days.
-- **Shared searches:** a finished search is shared, so the next visitor who opens that artist gets it at once (if it is over a week old, they choose: use it or search anew). The home page lists the artists searched recently.
+- **Shared searches:** a finished search is shared, so the next visitor who opens that artist can use it at once: the search window marks it, and they still choose the level and the bands (or search from scratch). The home page lists the artists searched recently.
 - **30-second previews:** play a song from its sheet, next to the official Apple Music badge (previews courtesy of iTunes).
 - **Artist photos** from Wikimedia Commons, each with its author and license (listed on the site's *Photo credits* page).
 - **What's trending:** the home page suggests the artists of Apple Music's most-played chart.

@@ -60,7 +60,7 @@ export function useResearch(mbid: string) {
   // Level of the result on screen, or of the search running.
   const [depth, setShown] = useState<Depth>(getDepth);
   const [needsChoice, setNeedsChoice] = useState(false);
-  // Another visitor's search of this artist, over a week old: the visitor decides whether to use it.
+  // Another visitor's search of this artist, offered in the level window (`shared`).
   const [offer, setOffer] = useState<ResearchResult | null>(null);
   // Bands added to the search on screen (or running): kept for "Search again" and updates.
   const [bands, setBands] = useState<string[]>([]);
@@ -188,13 +188,12 @@ export function useResearch(mbid: string) {
         }
         return;
       }
-      // Never searched here: another visitor's search, if there is one. From this week, used at
-      // once; older, offered (use it, or search anew).
+      // Never searched here: the visitor always picks the level and the bands. Another visitor's
+      // search, if there is one, is offered in that window (it opens at once when picked).
       const other = await loadShared(mbid, shared.signal);
       if (cancelled) return;
-      if (other?.finishedAt && Date.now() - other.finishedAt < SHARED_FRESH_MS) adopt(other);
-      else if (other) setOffer(other);
-      else setNeedsChoice(true);
+      setOffer(other?.finishedAt ? other : null);
+      setNeedsChoice(true);
     });
     return () => {
       cancelled = true;
@@ -203,21 +202,16 @@ export function useResearch(mbid: string) {
     };
   }, [mbid, run, adopt]);
 
-  /** The visitor would rather search anew than use the old shared search. */
-  const declineOffer = useCallback(() => {
-    setOffer(null);
-    setNeedsChoice(true);
-  }, []);
-
   /**
    * Starts a search at the chosen level. `again` ("Search again") asks every source anew
-   * instead of reusing this week's saved answers, so new releases show up.
+   * instead of reusing this week's saved answers, so new releases show up. `base`: another
+   * visitor's search of the artist, used instead of searching them (only the bands are added).
    */
   const start = useCallback(
-    (d: Depth, again = false, withBands: string[] = []) => {
+    (d: Depth, again = false, withBands: string[] = [], base?: ResearchResult) => {
       setDepth(d);
       if (again) ignoreCacheBefore(Date.now());
-      run(d, withBands, again);
+      run(base?.depth ?? d, withBands, again, base);
     },
     [run],
   );
@@ -237,5 +231,5 @@ export function useResearch(mbid: string) {
   // A finished artist search is kept: only the bands still missing are searched again.
   const retry = useCallback(() => run(depth, bands, false, result?.finishedAt ? result : undefined), [run, depth, bands, result]);
 
-  return { result, progress, error, depth, bands, start, retry, setBandsTo, needsChoice, offer, acceptOffer: () => offer && adopt(offer), declineOffer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
+  return { result, progress, error, depth, bands, start, retry, setBandsTo, needsChoice, shared: offer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
 }

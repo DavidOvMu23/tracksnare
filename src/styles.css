@@ -653,3 +653,6 @@ div.card-photo { isolation: isolate; }
 .bands-edit { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--fg-2); font: inherit; font-size: 13px; cursor: pointer; }
 .bands-edit:hover { color: var(--fg); border-color: var(--line-2); }
 .bands-actions { display: flex; justify-content: flex-end; }
+/* Level picker: another visitor's search, ready to open. */
+.option .shared-ready { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--accent); font-size: 13px; font-weight: 600; line-height: 1.4; }
+.toggle.scratch { margin-top: 14px; font-size: 13.5px; color: var(--fg-2); }
