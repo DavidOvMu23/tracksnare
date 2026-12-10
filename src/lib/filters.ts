@@ -114,6 +114,13 @@ export const COUNT_VERSION = 3;
 /** The number of songs shown for a search: each song once, as "All" counts them. */
 export const shownCount = (songs: Song[]): number => countByView(songs, DEFAULT_FILTERS).all;
 
+/**
+ * While searching: the songs where the artist is heard found so far, confirmed on a platform
+ * or not yet (counted like "All", so it never says more songs than the page will show).
+ */
+export const foundCount = (songs: Song[]): number =>
+  new Set(songs.filter((s) => songMatches({ ...s, onStreaming: true }, DEFAULT_FILTERS)).map(songKey)).size;
+
 /** Every count of a search's songs on the visitor's platforms (the home page's list too). */
 export const countOn = (r: { songs: Song[]; checked?: Platform[] }, mine: Platform[]): number =>
   shownCount(r.songs.filter((s) => onMyPlatforms(s, mine, r.checked)));

@@ -18,7 +18,7 @@ import { artistPhoto, type Photo } from '../lib/photo';
 import { useArtistPreview } from '../lib/preview';
 import { albumKey } from '../lib/normalize';
 import { download, fileSlug, toCsv, toJson, toM3u } from '../lib/exporters';
-import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, recordingsBySong, songKey, songMatches, VIEWS, type Filters } from '../lib/filters';
+import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, foundCount, recordingsBySong, songKey, songMatches, VIEWS, type Filters } from '../lib/filters';
 import { listJoin, tx, useLang, useT, type Dict } from '../lib/i18n';
 import { getDepth, usePlatforms } from '../lib/prefs';
 import { bandOnly, PLATFORM_LABEL, SOURCE_LABEL, type Depth, type ResearchResult, type Song } from '../lib/types';
@@ -127,6 +127,8 @@ export default function Artist({ mbid }: { mbid: string }) {
     const c = countByView(songs, { ...DEFAULT_FILTERS, versions: false });
     return { songs: c.all, own: c.main, feat: c.featured, prod: c.production, writing: c.writing };
   }, [songs]);
+  // While searching, counted like the numbers above (songs where they are heard, each once).
+  const found = useMemo(() => Math.max(foundCount(all ?? []), stats.songs), [all, stats.songs]);
   // "+2 versions" on a song while each song is shown once.
   const recordings = useMemo(() => recordingsBySong(songs.filter((s) => songMatches(s, { ...filters, query: '' }))), [songs, filters]);
 
@@ -288,14 +290,14 @@ export default function Artist({ mbid }: { mbid: string }) {
 
       {running && progress && (
         <div className="progress-card" role="status">
-          <RecordProgress ratio={progress.ratio} found={progress.songs} confirmed={theirs.length} photo={photo} />
+          <RecordProgress ratio={progress.ratio} found={found} confirmed={stats.songs} photo={photo} />
           <div className="text">
             <div className="msg">{tx(progress.message, lang)}</div>
             <div className="progress-stats">
-              <BigStat n={theirs.length} label={t.progressConfirmed} tone="lead" />
-              <BigStat n={progress.songs} label={t.progressFound} tone="" />
+              <BigStat n={stats.songs} label={t.progressConfirmed} tone="lead" />
+              <BigStat n={found} label={t.progressFound} tone="" />
             </div>
-            <div className="sub">{progress.songs > 0 ? t.foundSoFar(theirs.length, progress.songs) : t.searchingAll}</div>
+            <div className="sub">{found > 0 ? t.foundSoFar(stats.songs, found) : t.searchingAll}</div>
             <div className="bar"><div style={{ width: `${Math.max(4, progress.ratio * 100)}%` }} /></div>
             <SearchClock message={progress.message} />
             <div className="deep-note">{t.coversNote}</div>

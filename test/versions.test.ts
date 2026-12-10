@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyFilters, countByView, DEFAULT_FILTERS, oneEach, songKey } from '../src/lib/filters';
+import { applyFilters, countByView, DEFAULT_FILTERS, foundCount, oneEach, songKey } from '../src/lib/filters';
 import type { Credit, Role, Song } from '../src/lib/types';
 
 const credit = (role: Role): Credit => ({ role, label: role, credited: true, evidence: [{ source: 'musicbrainz', detail: '', scope: 'track' }], confidence: 'high' });
@@ -39,6 +39,12 @@ describe('each song once', () => {
     const written = song('Otra', { roles: ['writing'] });
     expect(applyFilters([written], DEFAULT_FILTERS)).toHaveLength(0);
     expect(applyFilters([written], { ...DEFAULT_FILTERS, view: 'writing' })).toHaveLength(1);
+  });
+  it('while searching, the songs found are counted like the page: not yet confirmed ones too', () => {
+    const unconfirmed = { ...song('Decidí'), onStreaming: false };
+    const written = song('Otra', { roles: ['writing'] });
+    expect(foundCount([...songs, unconfirmed, written])).toBe(2);
+    expect(foundCount([song('Nueva'), { ...song('Sin confirmar'), onStreaming: false }])).toBe(2);
   });
   it('singing on a song of their own band is the band song, not a collaboration', () => {
     const member = song('Sucede', { roles: ['vocals', 'group', 'writing'] });
