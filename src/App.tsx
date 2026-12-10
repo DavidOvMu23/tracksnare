@@ -22,6 +22,11 @@ function route() {
 
 export default function App() {
   const [r, setR] = useState(route);
+  // Searches saved here and not shared yet go up in the background, a few seconds after loading.
+  useEffect(() => {
+    const t = setTimeout(() => void import('./lib/sharedClient').then((m) => m.shareSaved()), 4000);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     const on = () => {
       setR(route());

@@ -41,12 +41,14 @@ A finished search is uploaded (`POST /api/shared/result/<mbid>`) and kept in Clo
 - older: offered, with the choice of making a new search;
 - a saved search of their own that is over a week old is replaced by a shared one from this week instead of being redone.
 
-The home page lists the last searches (`GET /api/shared/recent`), and the playlist wizard uses a shared search from this week before searching an artist itself.
+Searches saved in a browser before sharing existed (or whose upload failed) are uploaded in the background a few seconds after the page loads (`shareSaved`), one by one, and remembered in localStorage so each goes up once; ones over 90 days old are not sent. An upload keeps the date the search was made (never later than now), so an old one is offered rather than used at once, and it never replaces a newer one.
+
+The home page lists the last searches by date (`GET /api/shared/recent`), and the playlist wizard uses a shared search from this week before searching an artist itself.
 
 Anyone can upload, so nothing uploaded is trusted:
 
 - `sanitizeResult` rebuilds the result field by field: known fields only, bounded text and lists, known roles and sources, and links only over https to known services. It runs on the server before saving and again in the browser after downloading.
-- The artist must exist on MusicBrainz, whose name and details replace the uploader's; the time it finished is the server's.
+- The artist must exist on MusicBrainz, whose name and details replace the uploader's; the time it finished can be earlier than the upload but never later than now.
 - Each address may upload 30 a day (counted under a daily hash of the address, deleted after 2 days).
 - A shared search is only replaced by a better one (`replaces`): a newer engine, a deep search over a quick one, and otherwise a newer one at most every 6 hours. A quick search never replaces a deep one under a week old.
 - Deezer's and Discogs' data are not shared (their terms): the Deezer link and copies and every Discogs credit are left out.

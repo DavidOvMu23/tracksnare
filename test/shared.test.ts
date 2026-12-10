@@ -79,6 +79,8 @@ describe('which shared search stays', () => {
   const now = Date.now();
   it('a deep search beats a quick one; a quick one never beats a recent deep one', () => {
     expect(replaces({ depth: 'quick', finishedAt: now - DAY, version: 31 }, { depth: 'deep', finishedAt: now, version: 31 })).toBe(true);
+    // ...unless the deep one is over a week older (an old saved search uploaded late).
+    expect(replaces({ depth: 'quick', finishedAt: now, version: 31 }, { depth: 'deep', finishedAt: now - 10 * DAY, version: 31 })).toBe(false);
     expect(replaces({ depth: 'deep', finishedAt: now - DAY, version: 31 }, { depth: 'quick', finishedAt: now, version: 31 })).toBe(false);
     expect(replaces({ depth: 'deep', finishedAt: now - SHARED_FRESH_MS - DAY, version: 31 }, { depth: 'quick', finishedAt: now, version: 31 })).toBe(true);
   });
@@ -99,12 +101,29 @@ describe('the shared-search server', () => {
 
   it('saves a search, with MusicBrainz\'s name, and lists it as recent', async () => {
     const store = kv();
-    expect((await post(store, upload({ finishedAt: 1 }))).status).toBe(200);
+    expect((await post(store, upload({ finishedAt: Date.now() + DAY }))).status).toBe(200);
     const got = await (await handleShared({ method: 'GET', path: `result/${MBID}` }, store)).json();
     expect(got.artist.name).toBe('Robe Iniesta');
-    expect(got.finishedAt).toBeGreaterThan(Date.now() - 60_000); // the server's clock, not the uploader's
+    expect(got.finishedAt).toBeLessThanOrEqual(Date.now()); // never newer than it can be
     const recent = await (await handleShared({ method: 'GET', path: 'recent' }, store)).json();
     expect(recent.artists).toMatchObject([{ mbid: MBID, name: 'Robe Iniesta', songs: 1, depth: 'deep' }]);
+  });
+  it('a search saved earlier keeps its date, expires 90 days after it, and goes in the list by date', async () => {
+    const ttls = new Map<string, number | undefined>();
+    const store = kv();
+    const put = store.put;
+    store.put = async (k, v, o) => (ttls.set(k, o?.expirationTtl), put(k, v, o));
+    const OTHER = '33333333-3333-3333-3333-333333333333';
+    await post(store, upload({ finishedAt: Date.now() - 20 * DAY }));
+    await handleShared({ method: 'POST', path: `result/${OTHER}`, body: JSON.stringify({ ...upload(), artist: { ...upload().artist, mbid: OTHER } }), ip: 'x' }, store, mb(200, 'New'));
+    const got = await (await handleShared({ method: 'GET', path: `result/${MBID}` }, store)).json();
+    expect(Date.now() - got.finishedAt).toBeGreaterThan(19 * DAY);
+    expect(ttls.get(`result:${MBID}`)! / 86400).toBeCloseTo(70, 0);
+    const recent = await (await handleShared({ method: 'GET', path: 'recent' }, store)).json();
+    expect(recent.artists.map((a: { name: string }) => a.name)).toEqual(['New', 'Robe Iniesta']);
+    // Already expired: not taken. An older one never replaces a newer one.
+    expect((await post(store, upload({ finishedAt: Date.now() - 91 * DAY }))).status).toBe(400);
+    expect(await (await post(store, upload({ finishedAt: Date.now() - 30 * DAY }))).json()).toEqual({ kept: 'previous' });
   });
   it('refuses unknown artists, empty searches and junk', async () => {
     const store = kv();

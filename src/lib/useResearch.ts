@@ -65,7 +65,7 @@ export function useResearch(mbid: string) {
       // Only once finished: a half-done search would show a count that is not the real one.
       remember(final);
       // For the next visitor who opens this artist.
-      shareResult(final);
+      void shareResult(final);
     } catch (e) {
       if ((e as Error).name === 'AbortError' || c.signal.aborted) return;
       setError((e as Error).message || 'Algo ha fallado.');

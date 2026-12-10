@@ -11,7 +11,7 @@ They never leave your device, except a finished search (below). You can delete t
 
 ## Shared searches
 
-When you finish searching an artist, the result is uploaded to Tracksnare's server (Cloudflare KV) so the next visitor who opens that artist sees it at once, and the artist appears in the public **Recently searched** list on the home page. It holds music data only (songs, credits, records, links), nothing about you, and nobody can tell who made it. Deezer's and Discogs' data are left out (their terms). A shared search is deleted 90 days after its last update.
+When you finish searching an artist, the result is uploaded (searches already saved in your browser from the last 90 days are uploaded too, in the background, keeping their date) to Tracksnare's server (Cloudflare KV) so the next visitor who opens that artist sees it at once, and the artist appears in the public **Recently searched** list on the home page. It holds music data only (songs, credits, records, links), nothing about you, and nobody can tell who made it. Deezer's and Discogs' data are left out (their terms). A shared search is deleted 90 days after its last update.
 
 To limit abuse, uploads are counted per IP address for one day: the address is stored only as an irreversible hash, which is deleted after 2 days.
 

@@ -112,7 +112,7 @@ export default function PlaylistWizard({ songs, artist, mbid, groups = [], initi
         onPartial: (p) => !c.signal.aborted && update({ name: p.artist.name, songs: songsOf(id, p) }),
       });
       await saveResult(final);
-      shareResult(final);
+      void shareResult(final);
       const list = songsOf(id, final);
       rememberArtist({ mbid: id, name: final.artist.name, image: final.artist.image, songs: list.filter((s) => !bandOnly(s)).length });
       if (!c.signal.aborted) update({ name: final.artist.name, songs: list, searching: false });

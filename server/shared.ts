@@ -23,8 +23,8 @@ const RECENT_MAX = 24;
 const DAY = 24 * 60 * 60 * 1000;
 /** A shared search is deleted 90 days after it was last replaced (KV's free space is 1 GB). */
 export const SHARED_TTL_DAYS = 90;
-const TTL_S = SHARED_TTL_DAYS * DAY / 1000;
-const alive = (x: SharedSummary) => Date.now() - x.finishedAt < SHARED_TTL_DAYS * DAY;
+const TTL_MS = SHARED_TTL_DAYS * DAY;
+const alive = (x: SharedSummary) => Date.now() - x.finishedAt < TTL_MS;
 
 type Meta = { depth: 'quick' | 'deep'; finishedAt: number; version: number };
 
@@ -35,14 +35,15 @@ const reply = (body: unknown, status = 200, maxAge = 0, extra: Record<string, st
   });
 
 /**
- * Whether `next` should replace the shared search `prev`: a newer engine, or a deep search over a
- * quick one always do; a quick one never replaces a deep one under a week old; otherwise the
- * newer one, at most once every 6 hours (a stream of uploads cannot keep rewriting an artist).
+ * Whether `next` should replace the shared search `prev`: a newer engine always does; a deep
+ * search beats a quick one unless it is over a week older; a quick one never replaces a deep one
+ * under a week old; otherwise the newer one, at most once every 6 hours (a stream of uploads
+ * cannot keep rewriting an artist). An older search uploaded late never replaces a newer one.
  */
 export function replaces(prev: Meta | null, next: Meta): boolean {
   if (!prev) return true;
   if (next.version !== prev.version) return next.version > prev.version;
-  if (next.depth === 'deep' && prev.depth === 'quick') return true;
+  if (next.depth === 'deep' && prev.depth === 'quick') return prev.finishedAt - next.finishedAt < SHARED_FRESH_MS;
   if (next.depth === 'quick' && prev.depth === 'deep' && next.finishedAt - prev.finishedAt < SHARED_FRESH_MS) return false;
   return next.finishedAt - prev.finishedAt > 6 * 60 * 60 * 1000;
 }
@@ -90,18 +91,25 @@ export async function handleShared(req: { method: string; path: string; body?: s
   const mbArtist = (await mbRes.json()) as { name?: string; disambiguation?: string; type?: string };
   if (!mbArtist.name) return reply({ error: 'unknown artist' }, 400);
   clean.artist = { ...clean.artist, name: mbArtist.name, disambiguation: mbArtist.disambiguation || undefined, type: mbArtist.type ?? clean.artist.type };
-  // It finished now: the uploader's clock is not trusted.
-  clean.finishedAt = Date.now();
+  // When it finished: never later than now (a search cannot pass itself off as newer than it
+  // is), and searches that would already have expired are not taken. Saved searches uploaded
+  // later keep their real date, so an old one is offered, not used straight away.
+  const now = Date.now();
+  clean.finishedAt = Math.min(clean.finishedAt ?? now, now);
+  if (now - clean.finishedAt >= TTL_MS) return reply({ error: 'too old' }, 400);
+  // Deleted 90 days after it finished (KV wants at least 60 s).
+  const ttl = { expirationTtl: Math.max(60, Math.round((clean.finishedAt + TTL_MS - now) / 1000)) };
 
   const meta: Meta = { depth: clean.depth ?? 'deep', finishedAt: clean.finishedAt, version: clean.version };
   const prev = JSON.parse((await kv.get(`meta:${mbid}`)) ?? 'null') as Meta | null;
   await kv.put(who, String(used + 1), { expirationTtl: 2 * DAY / 1000 });
   if (!replaces(prev, meta)) return reply({ kept: 'previous' }, 200);
 
-  await kv.put(`result:${mbid}`, JSON.stringify(clean), { expirationTtl: TTL_S });
-  await kv.put(`meta:${mbid}`, JSON.stringify(meta), { expirationTtl: TTL_S });
+  await kv.put(`result:${mbid}`, JSON.stringify(clean), ttl);
+  await kv.put(`meta:${mbid}`, JSON.stringify(meta), ttl);
   const entry: SharedSummary = { mbid, name: clean.artist.name, songs: countShown(clean), depth: meta.depth, finishedAt: meta.finishedAt };
   const recent = (JSON.parse((await kv.get('recent')) ?? '[]') as SharedSummary[]).filter((x) => x.mbid !== mbid && alive(x));
-  await kv.put('recent', JSON.stringify([entry, ...recent].slice(0, RECENT_MAX)));
+  // Newest first: a saved search uploaded late takes its place by date.
+  await kv.put('recent', JSON.stringify([entry, ...recent].sort((a, b) => b.finishedAt - a.finishedAt).slice(0, RECENT_MAX)));
   return reply({ saved: true }, 200);
 }

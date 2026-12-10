@@ -3,12 +3,53 @@ import { sanitizeResult, type SharedSummary } from './shared';
 import type { ResearchResult } from './types';
 import { RESULT_VERSION } from './version';
 
-/** Uploads a search this browser has just finished. Never one it took from another visitor. */
-export function shareResult(r: ResearchResult) {
-  if (r.sharedFrom || !r.finishedAt || !r.songs.length) return;
+// Which saved searches this browser has already shared (artist → when that search finished).
+const SHARED_KEY = 'uad.shared';
+const sharedMarks = (): Record<string, number> => {
+  try {
+    return JSON.parse(localStorage.getItem(SHARED_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+};
+const markShared = (r: ResearchResult) => localStorage.setItem(SHARED_KEY, JSON.stringify({ ...sharedMarks(), [r.artist.mbid]: r.finishedAt }));
+
+/**
+ * Uploads a search this browser made (never one it took from another visitor). 'done' when the
+ * server has answered for good (kept, a better one already there, or refused as invalid);
+ * 'later' when it could not take it now (busy, daily limit, offline): tried again next visit.
+ */
+export async function shareResult(r: ResearchResult): Promise<'done' | 'later'> {
+  if (r.sharedFrom || !r.finishedAt || !r.songs.length) return 'done';
   // Developer data stays here; the server rebuilds the rest field by field anyway.
   const { timing: _t, appleStats: _a, ...rest } = r;
-  fetch(`/api/shared/result/${r.artist.mbid}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(rest) }).catch(() => {});
+  try {
+    const res = await fetch(`/api/shared/result/${r.artist.mbid}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(rest) });
+    if (res.status === 429 || res.status >= 500) return 'later';
+    markShared(r);
+    return 'done';
+  } catch {
+    return 'later';
+  }
+}
+
+/**
+ * Searches saved in this browser before sharing existed (or whose upload failed) are shared too,
+ * one by one, once per visit. Each keeps the date it was made, so an old one is offered to the
+ * next visitor rather than used at once; ones over 90 days old are not sent (they would expire).
+ */
+let sharingSaved = false;
+export async function shareSaved() {
+  if (sharingSaved) return;
+  sharingSaved = true;
+  const { loadResult, savedArtists } = await import('./store');
+  const marks = sharedMarks();
+  for (const mbid of await savedArtists()) {
+    const r = await loadResult(mbid);
+    if (!r?.finishedAt || r.sharedFrom || marks[mbid] === r.finishedAt) continue;
+    if (Date.now() - r.finishedAt > 89 * 24 * 60 * 60 * 1000) continue;
+    if ((await shareResult(r)) === 'later') return;
+  }
 }
 
 /** The shared search of an artist, checked again here, or null (none, or no answer in 6 s). */
