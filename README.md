@@ -23,8 +23,7 @@ Streaming apps show an artist's own releases and a handful of "appears on" recor
 - **Only songs you can actually play:** every song in the list is matched to its exact Apple Music track. Nothing that Apple Music does not have is shown.
 - **No invented collaborations:** a song is only listed when a source credits the artist. Being a member of a band is not enough; there has to be proof they are on that song.
 - **Playlists in one click:** choose which songs (their own, collaborations, productions…), the order (date, title, album, artist, duration or shuffle) and the name. You get a CSV in Soundiiz's own format, split into parts of 200 songs (Soundiiz's free limit).
-- **Their bands' songs, kept apart:** the rest of their bands' songs (no proof they are on them) are listed under *Their bands*, never mixed with theirs, and go into a playlist only if you ask for them.
-- **Several artists in one playlist:** for example a singer and their band. Search for any artist from the playlist wizard; songs found in both searches go in once.
+- **Add their bands to the search:** before searching, tick any of the artist's bands (Extremoduro for Robe, The Jacksons for Michael Jackson). All the band's songs come in, under *Their bands*, even the ones with no proof the artist is on them.
 - **Originals first:** when Apple Music has an explicit original and a clean version, the playlist gets the original. The clean one is only used when it is the only one.
 - **Two search levels:** *Deep* (no limits, every song checked one by one; big artists can take tens of minutes the first time) and *Quick*. First results appear within seconds in both.
 - **Saved and resumable:** results are kept in your browser and reopen instantly. Searches are refreshed after 7 days.

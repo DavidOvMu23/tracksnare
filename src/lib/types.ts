@@ -183,6 +183,8 @@ export interface ResearchResult {
   linksResolved?: boolean;
   /** Taken from another visitor's shared search (when it finished there); never uploaded again. */
   sharedFrom?: number;
+  /** Bands (MusicBrainz ids) the visitor added to the search (all their songs count). */
+  bands?: string[];
   version: number;
 }
 

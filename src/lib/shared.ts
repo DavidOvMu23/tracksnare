@@ -231,6 +231,7 @@ export function sanitizeResult(raw: unknown, mbid: string, maxVersion: number): 
     checked: list(o.checked, 6, (v) => oneOf(v, PLATFORMS)),
     cleanChecked: bool(o.cleanChecked),
     linksResolved: bool(o.linksResolved),
+    bands: list(o.bands, 20, (v) => (isMbid(v) ? v : undefined)),
     version,
   };
 }

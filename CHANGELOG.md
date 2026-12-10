@@ -6,8 +6,7 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 
 ### Added
 - **Shared searches:** a finished search is shared, so the next visitor who opens that artist gets it at once; one over a week old is offered (use it, or search anew). The home page has a **Recently searched** list, and the playlist wizard reuses shared searches too. Uploads are rebuilt and checked on the server (known fields, safe links, the artist checked on MusicBrainz, 30 a day per address) and carry no Deezer or Discogs data. Searches already saved in the browser (last 90 days) are shared too, in the background, keeping their date. Shared searches expire 90 days after they were made. Needs a Cloudflare KV binding `SHARED` (see docs/DEPLOY.md).
-- **Their bands' songs, kept apart:** songs by the artist's bands with no proof they are on them were left out; they are now listed under a new **Their bands** tab, never in *All* or the counts, and the playlist wizard offers them as an opt-in choice. Confirmed on Apple Music through the band's catalogue. Saved searches show an "update" notice (result version 31).
-- **Search any artist from the playlist wizard:** "Add another artist" has a search box. An artist never searched before is searched there, at the visitor's usual level; their songs join as they are confirmed and the search is saved like any other.
+- **Add the artist's bands to the search:** the "Which search?" window lists the artist's bands (from MusicBrainz) to tick. A ticked band's songs all come in, even with no proof the artist is on them, under a new **Their bands** tab and in *All* (not in the headline count), and the playlist wizard picks them by default. Unticked bands' songs only count with that proof, as before. The choice is kept for "Search again" and the weekly refresh (result version 32).
 - **Faster first searches:** MusicBrainz answers go through the proxy and Cloudflare's shared cache (one day), and answers from that cache skip MusicBrainz's one-second pace. The browser asks MusicBrainz directly whenever the proxy is missing or fails.
 - **Artist photos** from Wikimedia Commons, found through Wikidata by the artist's MusicBrainz or Apple Music ID (never by a loose name match), on the artist page, the trending strip and the recent searches. Each photo shows its author and license; all photos shown are listed on a new **photo credits** page (`#/fotos`).
 - **Trending artists** on the home page, from Apple Music's most-played chart (served by the proxy, cached 6 hours).
@@ -15,6 +14,9 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - **Licenses page** (`#/licencias`) with the open-source libraries in the build and their licenses.
 - Apple Music badge in Spanish for Spanish visitors.
 - "Data provided by Discogs / Genius" links next to their data, and Discogs' notice in the footer, legal page and README.
+
+### Removed
+- **Several artists in one playlist** ("Add another artist" in the playlist wizard): adding the artist's bands to the search replaces it.
 
 ### Changed
 - **Lighter home page:** the artist, legal, licenses and photo-credit pages, the song sheet and the playlist wizard load on demand, and the home page no longer loads the search engine (main script 539 → 427 kB, 183 → 147 kB compressed).

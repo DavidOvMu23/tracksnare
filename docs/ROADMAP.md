@@ -13,8 +13,7 @@ What is planned or being considered. Ideas and help are welcome: open an issue.
 
 ## Done recently
 
-- **Band songs as an opt-in category:** the rest of their bands' songs, under *Their bands* (The Jackson 5 for Michael Jackson, Extremoduro for Robe).
-- **Search a new artist from the playlist wizard.**
+- **Add the artist's bands to the search** (The Jacksons for Michael Jackson, Extremoduro for Robe).
 - **Faster first searches for popular artists:** MusicBrainz through the proxy with Cloudflare's shared cache.
 - **Public release** on Cloudflare Pages, at [tracksnare.dev-id.dev](https://tracksnare.dev-id.dev).
 

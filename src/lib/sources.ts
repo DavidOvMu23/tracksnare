@@ -50,3 +50,26 @@ export async function searchArtists(q: string, signal?: AbortSignal): Promise<Ar
 
 /** Cover Art Archive URL for a release group (redirect; may 404 → caller falls back). */
 export const coverForGroup = (groupId?: string) => (groupId ? `https://coverartarchive.org/release-group/${groupId}/front-250` : undefined);
+
+/** What the search asks MusicBrainz about the artist (research.ts): the same request, so its answer is cached. */
+export const ARTIST_INC = 'aliases+url-rels+artist-rels+recording-rels+release-rels+work-rels';
+
+export interface Band {
+  id: string;
+  name: string;
+  /** "1987–2019", when MusicBrainz knows it. */
+  years?: string;
+}
+
+/** The bands the artist is (or was) a member of, from MusicBrainz, in the order it lists them. */
+export async function artistBands(mbid: string, signal?: AbortSignal): Promise<Band[]> {
+  const a = await mb<any>(`artist/${mbid}?inc=${ARTIST_INC}`, signal);
+  const out: Band[] = [];
+  for (const r of a?.relations ?? []) {
+    if (r['target-type'] !== 'artist' || r.type !== 'member of band' || r.direction !== 'forward' || out.some((b) => b.id === r.artist.id)) continue;
+    const from = r.begin?.slice(0, 4);
+    const to = r.end?.slice(0, 4);
+    out.push({ id: r.artist.id, name: r.artist.name, years: from ? `${from}–${to ?? ''}` : undefined });
+  }
+  return out;
+}

@@ -102,7 +102,7 @@ Other rules:
 
 - **Lead or featured:** the official title ("feat.") decides; otherwise the best-supported credit.
 - **Confidence** per source: Deezer and Apple 3, MusicBrainz/Discogs/Genius 2.
-- **Bands:** being a member is not proof. A band's song only counts as theirs when a source puts the artist on it. The rest become **band songs** (role `band`, low confidence): listed apart under *Their bands*, never in *All*, in the counts or in a playlist unless the visitor picks *Their bands' songs*. They are confirmed on Apple Music through the band's own catalogue and their albums' barcodes, never with one search per song, so they add little time to a search.
+- **Bands:** being a member is not proof. A band's song only counts as theirs when a source puts the artist on it. The rest are left out, unless the visitor **added that band to the search**: the "Which search?" window lists the artist's bands (`artistBands`, the same MusicBrainz request the search makes first, so it is cached), and the ticked ones (`ResearchResult.bands`) keep all their songs as **band songs** (role `band`, low confidence), under *Their bands* and in *All*, but not in the headline count. Their Apple Music catalogue is fetched too. The choice is kept for "Search again" and the weekly refresh.
 - **Videos** (`video: true` on MusicBrainz) and **iTunes-only tracks** (`isStreamable: false`) are dropped.
 - **Date:** the earliest of the official records and the Deezer copy. Then, in this order of fallback:
   - Apple Music's date, of the track's album rather than of the track: on a record of leaks each track carries the day it leaked ("Luh Leakyz Vol. 1", out in October 2026, has songs dated 2020 to 2026);
@@ -138,7 +138,6 @@ At export, each selected song goes through these steps:
 5. **Apple track ID and link** in `platform`/`trackId`/`url`.
 6. **Order and parts.** Sorted by the chosen field. Ties go by record and track number. The file is split into parts of 200 songs.
 
-Several artists can share one playlist. Their saved results are combined in the wizard, and a track found in both goes in once.
 
 ## Covers, previews and photos
 

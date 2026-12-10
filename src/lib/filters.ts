@@ -6,14 +6,14 @@ import type { Confidence, Platform, Role, Song } from './types';
 export type View = 'all' | 'main' | 'featured' | 'production' | 'writing' | 'more' | 'band';
 
 export const VIEWS: { id: View; label: string; roles: Role[]; hint: string }[] = [
-  { id: 'all', label: 'Todo', roles: ['main', 'featured', 'vocals', 'group', 'production', 'writing', 'remix', 'engineering', 'instrument'], hint: 'Todas sus contribuciones' },
+  { id: 'all', label: 'Todo', roles: ['main', 'featured', 'vocals', 'group', 'production', 'writing', 'remix', 'engineering', 'instrument', 'band'], hint: 'Todas sus contribuciones' },
   { id: 'main', label: 'Suyas', roles: ['main'], hint: 'Canciones donde es artista principal' },
   { id: 'featured', label: 'Colaboraciones', roles: ['featured', 'vocals'], hint: 'Featurings y voces en canciones de otros' },
   { id: 'production', label: 'Producción', roles: ['production'], hint: 'Canciones que produjo' },
   { id: 'writing', label: 'Composición', roles: ['writing'], hint: 'Canciones que escribió o compuso' },
   { id: 'more', label: 'Otros créditos', roles: ['group', 'remix', 'engineering', 'instrument'], hint: 'Solo mezcla, instrumentos, remixes o con su grupo' },
-  // Not in "All": a band's song with no proof the artist is on it is only shown when asked for.
-  { id: 'band', label: 'Sus grupos', roles: ['band'], hint: 'Canciones de sus grupos en las que no consta que participe' },
+  // Only when the visitor added the artist's bands to the search (the songs of those bands).
+  { id: 'band', label: 'Sus grupos', roles: ['band'], hint: 'Canciones de los grupos que añadiste a la búsqueda' },
 ];
 
 export type Sort = 'newest' | 'oldest' | 'title';

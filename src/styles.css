@@ -434,15 +434,6 @@ img.avatar, img.pill-photo, img.card-photo, img.artist-photo { object-position: 
 .faithful.on svg { color: var(--accent); flex-shrink: 0; }
 .linkish { font: inherit; font-weight: 650; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .linkish:hover { text-decoration-color: currentColor; }
-.artist-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.artist-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; }
-.artist-chip button { display: grid; place-items: center; width: 22px; height: 22px; margin-right: -6px; border-radius: 50%; border: 0; background: transparent; color: var(--fg-2); cursor: pointer; }
-.artist-chip button:hover { background: rgba(255, 255, 255, .1); color: var(--fg); }
-button.artist-chip.add { cursor: pointer; color: var(--fg-2); border-style: dashed; transition: background .2s, color .2s; }
-button.artist-chip.add:hover { background: rgba(255, 255, 255, .08); color: var(--fg); }
-.artist-pick { margin-top: 10px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
-.artist-pick .artist-chips + .faithful { margin-top: 10px; }
-.artist-pick > .faithful:first-child { margin-top: 0; }
 @media (max-width: 520px) { .options.two { grid-template-columns: 1fr; } }
 .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .platform { border: 1px solid var(--line); border-radius: 20px; padding: 20px 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; font-weight: 700; background: var(--surface-2); transition: transform .45s var(--ease), border-color .25s; }
@@ -612,15 +603,17 @@ button.artist-chip.add:hover { background: rgba(255, 255, 255, .08); color: var(
 .photo-credit { color: var(--fg-3); font-size: 12px; margin-top: 6px; }
 .photo-credit a { color: var(--fg-2); }
 
-/* Playlist wizard: finding another artist to add. */
-.artist-find { margin-bottom: 10px; }
-.artist-find input { min-width: 0; }
-.artist-found { margin-bottom: 4px; }
-.artist-chip .chip-count { color: var(--fg-2); font-weight: 500; font-size: 12.5px; }
-.artist-chip.failed { border-color: rgba(255, 120, 120, .5); }
-
 /* While a page loads on demand (App.tsx): keeps the footer from jumping up. */
 .page-loading { min-height: 100vh; }
 
 /* Home: recently searched by other visitors. */
 .section-hint { margin: -16px 0 24px; color: var(--fg-3); font-size: 15px; }
+
+/* Level picker: the artist's bands, to add to the search. */
+.bands-pick { margin: 4px 0 18px; padding: 14px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); }
+.bands-title { font-weight: 700; font-size: 15px; margin-bottom: 10px; }
+.bands-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.bands-list .toggle { background: var(--surface-1, rgba(255, 255, 255, .03)); }
+.band-years { color: var(--fg-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.bands-note { margin: 10px 0 0; color: var(--fg-3); font-size: 13.5px; line-height: 1.45; }
+.bands-note.loading { margin: 0 0 14px; }

@@ -31,6 +31,8 @@ export function useResearch(mbid: string) {
   const [needsChoice, setNeedsChoice] = useState(false);
   // Another visitor's search of this artist, over a week old: the visitor decides whether to use it.
   const [offer, setOffer] = useState<ResearchResult | null>(null);
+  // Bands added to the search on screen (or running): kept for "Search again" and updates.
+  const [bands, setBands] = useState<string[]>([]);
 
   /** Uses another visitor's search as if it were this browser's own. */
   const adopt = useCallback((r: ResearchResult) => {
@@ -38,12 +40,13 @@ export function useResearch(mbid: string) {
     setNeedsChoice(false);
     setResult(r);
     setShown(r.depth ?? 'deep');
+    setBands(r.bands ?? []);
     setProgress({ phase: 'done', message: 'Listo', ratio: 1, songs: r.songs.length });
     remember(r);
     void saveResult(r);
   }, []);
 
-  const run = useCallback(async (level: Depth) => {
+  const run = useCallback(async (level: Depth, withBands: string[]) => {
     ctrl.current?.abort();
     const c = new AbortController();
     ctrl.current = c;
@@ -51,10 +54,12 @@ export function useResearch(mbid: string) {
     setNeedsChoice(false);
     setOffer(null);
     setShown(level);
+    setBands(withBands);
     try {
       const final = await research(mbid, {
         signal: c.signal,
         depth: level,
+        bands: withBands,
         onProgress: (p) => !c.signal.aborted && setProgress(p),
         onPartial: (r) => {
           if (c.signal.aborted) return;
@@ -85,6 +90,7 @@ export function useResearch(mbid: string) {
       if (saved?.finishedAt) {
         setResult(saved);
         setShown(saved.depth ?? 'deep');
+        setBands(saved.bands ?? []);
         setProgress({ phase: 'done', message: 'Listo', ratio: 1, songs: saved.songs.length });
         remember(saved);
         // Saved before songs with only a Genius/MusicBrainz link were checked against Apple Music:
@@ -111,7 +117,7 @@ export function useResearch(mbid: string) {
           if (cancelled) return;
           const better = other?.finishedAt && other.finishedAt > saved.finishedAt && Date.now() - other.finishedAt < SHARED_FRESH_MS && other.version >= saved.version && (other.depth === 'deep' || saved.depth === 'quick');
           if (better && !newSource) adopt(other);
-          else run(saved.depth ?? 'deep');
+          else run(saved.depth ?? 'deep', saved.bands ?? []);
         }
         return;
       }
@@ -141,16 +147,16 @@ export function useResearch(mbid: string) {
    * instead of reusing this week's saved answers, so new releases show up.
    */
   const start = useCallback(
-    (d: Depth, again = false) => {
+    (d: Depth, again = false, withBands: string[] = []) => {
       setDepth(d);
       if (again) ignoreCacheBefore(Date.now());
-      run(d);
+      run(d, withBands);
     },
     [run],
   );
 
   // "Try again" after an error: same level, saved answers kept.
-  const retry = useCallback(() => run(depth), [run, depth]);
+  const retry = useCallback(() => run(depth, bands), [run, depth, bands]);
 
-  return { result, progress, error, depth, start, retry, needsChoice, offer, acceptOffer: () => offer && adopt(offer), declineOffer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
+  return { result, progress, error, depth, bands, start, retry, needsChoice, offer, acceptOffer: () => offer && adopt(offer), declineOffer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
 }

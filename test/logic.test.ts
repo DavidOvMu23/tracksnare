@@ -160,34 +160,29 @@ describe('group songs', () => {
       release: rel(`r${recordingId}`, 'Hustle Gang Album', '2013'),
       credit: { role: 'group', label: 'Con Hustle Gang', credited: true, evidence: { source: 'musicbrainz', detail: 'Como miembro de Hustle Gang', scope: 'track' } },
     }) as Observation;
-  it('keeps a group song only when the artist personally takes part', () => {
+  const deezer = new Map([
+    ['USAAA1300001', { id: 1, url: 'u', contributors: [{ name: 'Hustle Gang', role: 'Main' }, { name: 'Travis Scott', role: 'Main' }] }],
+    ['USAAA1300002', { id: 2, url: 'u', contributors: [{ name: 'Hustle Gang', role: 'Main' }, { name: 'T.I.', role: 'Main' }] }],
+  ]);
+  it('a group song is theirs only when the artist personally takes part; the rest only if the band was added', () => {
     const stats = { groupSongsWithoutArtist: 0 };
-    const songs = buildSongs({
-      artistNameKeys: new Set([key('Travis Scott')]),
-      stats,
-      observations: [groupObs('1', 'USAAA1300001'), groupObs('2', 'USAAA1300002')],
-      deezer: new Map([
-        ['USAAA1300001', { id: 1, url: 'u', contributors: [{ name: 'Hustle Gang', role: 'Main' }, { name: 'Travis Scott', role: 'Main' }] }],
-        ['USAAA1300002', { id: 2, url: 'u', contributors: [{ name: 'Hustle Gang', role: 'Main' }, { name: 'T.I.', role: 'Main' }] }],
-      ]),
-    });
-    const byTitle = Object.fromEntries(songs.map((s) => [s.title, s]));
-    expect(byTitle['Group song 1'].roles).toEqual(expect.arrayContaining(['featured', 'group']));
-    // Without proof the artist is on it: kept apart as a band song, never as theirs.
-    expect(byTitle['Group song 2'].roles).toEqual(['band']);
-    expect(byTitle['Group song 2'].confidence).toBe('low');
+    const songs = buildSongs({ artistNameKeys: new Set([key('Travis Scott')]), bandIds: new Set(), stats, observations: [groupObs('1', 'USAAA1300001'), groupObs('2', 'USAAA1300002')], deezer });
+    expect(songs.map((s) => s.title)).toEqual(['Group song 1']);
+    expect(songs[0].roles).toEqual(expect.arrayContaining(['featured', 'group']));
     expect(stats.groupSongsWithoutArtist).toBe(1);
   });
-  it('band songs only show in their own tab, never in "All"', () => {
-    const songs = buildSongs({
-      artistNameKeys: new Set([key('Travis Scott')]),
-      observations: [groupObs('4', 'USAAA1300004')],
-      deezer: new Map([['USAAA1300004', { id: 4, url: 'u', contributors: [{ name: 'Hustle Gang', role: 'Main' }] }]]),
-    });
-    expect(bandOnly(songs[0])).toBe(true);
-    expect(applyFilters(songs, DEFAULT_FILTERS)).toHaveLength(0);
-    expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'more' })).toHaveLength(0);
-    expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'band' })).toHaveLength(1);
+  it('with the band added to the search, its other songs stay as band songs, in "All" and their own tab', () => {
+    const stats = { groupSongsWithoutArtist: 0 };
+    const songs = buildSongs({ artistNameKeys: new Set([key('Travis Scott')]), bandIds: new Set(['hg']), stats, observations: [groupObs('1', 'USAAA1300001'), groupObs('2', 'USAAA1300002')], deezer });
+    const band = songs.find((s) => s.title === 'Group song 2')!;
+    expect(band.roles).toEqual(['band']);
+    expect(band.confidence).toBe('low');
+    expect(bandOnly(band)).toBe(true);
+    expect(stats.groupSongsWithoutArtist).toBe(0);
+    expect(applyFilters(songs, DEFAULT_FILTERS).map((s) => s.title).sort()).toEqual(['Group song 1', 'Group song 2']);
+    expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title)).toEqual(['Group song 2']);
+    // Song 1 is his (featured): under "Collaborations", not "Other credits".
+    expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'featured' }).map((s) => s.title)).toEqual(['Group song 1']);
   });
   it('a group song he only produced counts as a production, not as his song', () => {
     const songs = buildSongs({

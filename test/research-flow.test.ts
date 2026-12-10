@@ -96,10 +96,10 @@ const { research, RESULT_VERSION } = await import('../src/lib/research');
 const { applyFilters, DEFAULT_FILTERS } = await import('../src/lib/filters');
 
 /** Runs the search, moving the fake clock on until it ends. */
-async function run() {
+async function run(bands: string[] = []) {
   const partials: number[] = [];
   let done = false;
-  const p = research(ROBE, { depth: 'deep', onProgress: () => {}, onPartial: (r) => partials.push(r.songs.length) }).finally(() => (done = true));
+  const p = research(ROBE, { depth: 'deep', bands, onProgress: () => {}, onPartial: (r) => partials.push(r.songs.length) }).finally(() => (done = true));
   for (let i = 0; i < 400 && !done; i++) await vi.advanceTimersByTimeAsync(500);
   return { result: await p, partials };
 }
@@ -121,20 +121,29 @@ describe('the whole search', () => {
     expect(result.checked).toContain('apple');
   });
 
-  it('keeps band songs with no proof apart, and never searches them one by one', async () => {
+  it('without the band added, leaves out its songs he is not on', async () => {
     const { result } = await run();
+    const titles = result.songs.map((s) => s.title).sort();
+    // Deezer names him on Band Song 2: his song too. The other two are left out, and said.
+    expect(titles).toEqual(['Band Song 2', 'Guest Song', 'Song A']);
+    expect(result.songs.find((s) => s.title === 'Band Song 2')!.roles).toEqual(expect.arrayContaining(['featured', 'group']));
+    expect(result.notes.some((x) => x.startsWith('Se han dejado fuera 2 canciones de Extremoduro'))).toBe(true);
+    expect(result.bands).toEqual([]);
+  });
+
+  it('with the band added, all its songs come in, confirmed on Apple Music', async () => {
+    appleSearch.mockClear();
+    const { result } = await run([BAND]);
     const byTitle = Object.fromEntries(result.songs.map((s) => [s.title, s]));
-    // Deezer names him: his song too.
-    expect(byTitle['Band Song 2'].roles).toEqual(expect.arrayContaining(['featured', 'group']));
-    // No proof: a band song, confirmed through the band's Apple Music catalogue.
+    expect(result.bands).toEqual([BAND]);
+    // No proof he is on them: band songs, confirmed through the band's Apple Music catalogue.
     expect(byTitle['Band Song 1'].roles).toEqual(['band']);
     expect(byTitle['Band Song 1'].apple).toBeDefined();
+    // Not in the band's catalogue: searched one by one, like any other song.
     expect(byTitle['Band Song 3'].roles).toEqual(['band']);
-    expect(appleSearch.mock.calls.map(([term]) => term).filter((t) => /Band Song/.test(t))).toEqual([]);
-
-    const shown = applyFilters(result.songs, DEFAULT_FILTERS).map((s) => s.title).sort();
-    expect(shown).toEqual(['Band Song 2', 'Guest Song', 'Song A']);
+    expect(appleSearch.mock.calls.some(([term]) => /Band Song 3/.test(term))).toBe(true);
+    expect(applyFilters(result.songs, DEFAULT_FILTERS).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 2', 'Band Song 3', 'Guest Song', 'Song A']);
     expect(applyFilters(result.songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 3']);
-    expect(result.notes.some((x) => x.startsWith('Hay 2 canciones de Extremoduro'))).toBe(true);
+    expect(result.notes.some((x) => x.startsWith('Se han dejado fuera'))).toBe(false);
   });
 });

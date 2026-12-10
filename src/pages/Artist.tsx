@@ -13,7 +13,7 @@ import { Avatar } from '../components/Cover';
 import RecordProgress from '../components/RecordProgress';
 import { OrbitStage } from '../components/Stage';
 import { useCountUp, useSplitReveal } from '../lib/motion';
-import { coverForGroup, mb } from '../lib/sources';
+import { artistBands, coverForGroup, mb, type Band } from '../lib/sources';
 import { artistPhoto, type Photo } from '../lib/photo';
 import { useArtistPreview } from '../lib/preview';
 import { albumKey } from '../lib/normalize';
@@ -42,7 +42,7 @@ function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (
 }
 
 export default function Artist({ mbid }: { mbid: string }) {
-  const { result, progress, error, running, depth, start, retry, needsChoice, offer, acceptOffer, declineOffer } = useResearch(mbid);
+  const { result, progress, error, running, depth, bands, start, retry, needsChoice, offer, acceptOffer, declineOffer } = useResearch(mbid);
   // Level picker: before a new search, for "Search again" (fresh) and to update an old result.
   const [picker, setPicker] = useState<'again' | 'update' | null>(null);
   const t = useT();
@@ -351,16 +351,18 @@ export default function Artist({ mbid }: { mbid: string }) {
       {((needsChoice && previewReady) || picker) && (
         <DepthPicker
           mode={picker ?? 'new'}
+          mbid={mbid}
           current={result?.depth}
-          onPick={(d) => {
+          currentBands={bands}
+          onPick={(d, withBands) => {
             setPicker(null);
-            start(d, picker === 'again');
+            start(d, picker === 'again', withBands);
           }}
           // Closing before the first search goes back; otherwise what is there stays.
           onClose={() => (picker ? setPicker(null) : (location.hash = '#/'))}
         />
       )}
-      {wizard && result && <Suspense fallback={null}><PlaylistWizard songs={songs} artist={result.artist.name} mbid={result.artist.mbid} groups={result.artist.identities.filter((i) => i.kind === 'group').map((i) => i.name)} initialView={filters.view} onClose={() => setWizard(false)} /></Suspense>}
+      {wizard && result && <Suspense fallback={null}><PlaylistWizard songs={songs} artist={result.artist.name} groups={result.artist.identities.filter((i) => i.kind === 'group').map((i) => i.name)} initialView={filters.view} onClose={() => setWizard(false)} /></Suspense>}
     </main>
     </>
   );
@@ -449,9 +451,27 @@ function SharedOffer({ offer, onUse, onNew, onClose }: { offer: NonNullable<Retu
   );
 }
 
-function DepthPicker({ mode, current, onPick, onClose }: { mode: 'new' | 'again' | 'update'; current?: Depth; onPick: (d: Depth) => void; onClose: () => void }) {
+function DepthPicker({ mode, mbid, current, currentBands, onPick, onClose }: { mode: 'new' | 'again' | 'update'; mbid: string; current?: Depth; currentBands: string[]; onPick: (d: Depth, bands: string[]) => void; onClose: () => void }) {
   const t = useT();
   const last = current ?? getDepth();
+  // The artist's bands (MusicBrainz), to add to the search. The search asks the same thing first,
+  // so it is answered from the cache then.
+  const [bands, setBands] = useState<Band[] | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(currentBands));
+  useEffect(() => {
+    const ctrl = new AbortController();
+    artistBands(mbid, ctrl.signal).then((b) => !ctrl.signal.aborted && setBands(b), () => !ctrl.signal.aborted && setBands([]));
+    return () => ctrl.abort();
+  }, [mbid]);
+  const toggleBand = (id: string) =>
+    setChosen((c) => {
+      const n = new Set(c);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  // Only bands that are still the artist's (an id from an old search that is gone is dropped).
+  const picked = () => (bands ?? []).filter((b) => chosen.has(b.id)).map((b) => b.id);
   return (
     <>
       <div className="overlay" onClick={onClose} />
@@ -459,9 +479,27 @@ function DepthPicker({ mode, current, onPick, onClose }: { mode: 'new' | 'again'
         <button className="close" onClick={onClose} aria-label={t.close}><X size={18} /></button>
         <h2>{t.depthTitle}</h2>
         <p className="lead">{mode === 'again' ? t.depthLeadAgain : mode === 'update' ? t.depthLeadUpdate : t.depthLead}</p>
+        {bands === null ? (
+          <p className="bands-note loading">{t.bandsLoading}</p>
+        ) : bands.length > 0 && (
+          <div className="bands-pick">
+            <div className="bands-title">{t.bandsTitle}</div>
+            <div className="bands-list">
+              {bands.map((b) => (
+                <label key={b.id} className="toggle">
+                  <input type="checkbox" checked={chosen.has(b.id)} onChange={() => toggleBand(b.id)} />
+                  <span className="sw" />
+                  {b.name}
+                  {b.years && <span className="band-years">{b.years}</span>}
+                </label>
+              ))}
+            </div>
+            <p className="bands-note">{t.bandsLead}{chosen.size > 0 && ` ${t.bandsSlower}`}</p>
+          </div>
+        )}
         <div className="options two">
           {(['quick', 'deep'] as const).map((d) => (
-            <button key={d} className={`option ${last === d ? 'on' : ''}`} onClick={() => onPick(d)} autoFocus={last === d}>
+            <button key={d} className={`option ${last === d ? 'on' : ''}`} onClick={() => onPick(d, picked())} autoFocus={last === d}>
               <div className="t">{d === 'quick' ? t.depthQuick : t.depthDeep}{d === 'deep' && <span className="tag">{t.depthMost}</span>}</div>
               <div className="d">{d === 'quick' ? t.depthQuickHint : t.depthDeepHint}</div>
             </button>

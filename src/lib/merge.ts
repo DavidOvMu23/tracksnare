@@ -170,11 +170,16 @@ export interface BuildInput {
   cleanByDeezer?: Map<number, { isrc?: string; album?: string } | null>;
   /** Names of the artist and their aliases (never their groups), to verify Deezer contributors. */
   artistNameKeys: Set<string>;
+  /**
+   * Bands (MusicBrainz ids) the visitor added to the search: their songs with no proof the artist
+   * is on them stay, as band songs. Other bands' such songs are left out. Missing = keep all.
+   */
+  bandIds?: Set<string>;
   /** Filled with how many group songs were left out because the artist is not on them. */
   stats?: { groupSongsWithoutArtist: number };
 }
 
-export function buildSongs({ observations, deezer, deezerByRecording, appleByRecording, cleanByDeezer, artistNameKeys, stats }: BuildInput): Song[] {
+export function buildSongs({ observations, deezer, deezerByRecording, appleByRecording, cleanByDeezer, artistNameKeys, bandIds, stats }: BuildInput): Song[] {
   if (stats) stats.groupSongsWithoutArtist = 0;
   // 1. Aggregate per recording.
   const recs = new Map<string, RecordingAgg>();
@@ -428,15 +433,17 @@ export function buildSongs({ observations, deezer, deezerByRecording, appleByRec
     const takesPart = finalCredits.some((c) => c.role === 'main' || c.role === 'featured' || c.role === 'vocals' || c.role === 'instrument');
     if (!takesPart && finalCredits.some((c) => c.role === 'group')) {
       const others = finalCredits.filter((c) => c.role !== 'group');
-      if (others.length) {
+      // Only the bands the visitor added to the search keep the rest of their songs.
+      const wanted = !bandIds || members.some((m) => (m.artistCredit ?? []).some((c) => !!c.artist?.id && bandIds.has(c.artist.id)));
+      if (others.length || !wanted) {
         finalCredits.splice(0, finalCredits.length, ...others);
+        if (!others.length && stats) stats.groupSongsWithoutArtist++;
       } else {
         for (const c of finalCredits) {
           c.role = 'band';
           c.label = 'Canción de su grupo';
           c.confidence = 'low';
         }
-        if (stats) stats.groupSongsWithoutArtist++;
       }
     }
     if (!finalCredits.length) continue;

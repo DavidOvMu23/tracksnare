@@ -13,9 +13,9 @@ import { AppleIndex, appleArtistSongs, appleByUpc, albumDateOf, appleCatalog, ap
 import { apiStatus, discogs, discogsIdFrom, discogsObservations, genius, geniusObservations } from './extra-sources';
 import { isBlocked, requestCounts } from './http';
 import { cleanUrl, matchDeezer } from './platforms';
-import { dz, mb } from './sources';
+import { ARTIST_INC, dz, mb } from './sources';
 import { artistPhoto } from './photo';
-import { bandOnly, type ArtistInfo, type Depth, type Identity, type Platform, type PlatformLinks, type Progress, type Release, type ResearchResult, type Role, type Song, type Source } from './types';
+import { type ArtistInfo, type Depth, type Identity, type Platform, type PlatformLinks, type Progress, type Release, type ResearchResult, type Role, type Song, type Source } from './types';
 
 /**
  * Research of one artist, entirely in the browser:
@@ -55,6 +55,12 @@ export interface ResearchCallbacks {
   onPartial: (r: ResearchResult) => void;
   signal?: AbortSignal;
   depth?: Depth;
+  /**
+   * Bands (MusicBrainz ids) whose songs the visitor added to the search: all their songs count,
+   * as band songs, even with no proof the artist is on them. Other bands' songs only count with
+   * that proof.
+   */
+  bands?: string[];
 }
 
 /** Names once each (case and accents ignored; scripts with no Latin letters kept as they are), without `except`. */
@@ -133,6 +139,7 @@ function linksFromUrls(relations: any[] = []): ArtistInfo['links'] {
 export async function research(mbid: string, cb: ResearchCallbacks): Promise<ResearchResult> {
   const { signal } = cb;
   const depth: Depth = cb.depth ?? 'deep';
+  const bandIds = new Set(cb.bands ?? []);
   const {
     MAX_IDENTITIES, MAX_RELEASE_PAGES_PER_IDENTITY, MAX_GROUP_PAGES, MAX_UNMATCHED_WORKS, MAX_RECORDING_PAGES, MAX_RELEASE_CREDITS,
     MAX_DEEZER_SEARCHES, MAX_DISCOGS_PAGES, MAX_DISCOGS_RELEASES, MAX_GENIUS_PAGES, MAX_GENIUS_SONGS, MAX_DEEZER_CHECKS,
@@ -168,13 +175,13 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     stepSince = Date.now();
   };
   let timing: ResearchResult['timing'];
-  const result = (): ResearchResult => ({ artist, songs, notes, sources: sourcesUsed, configured, checked, cleanChecked, linksResolved: true, depth, appleStats, timing, version: RESULT_VERSION });
+  const result = (): ResearchResult => ({ artist, songs, notes, sources: sourcesUsed, configured, checked, cleanChecked, linksResolved: true, depth, bands: [...bandIds], appleStats, timing, version: RESULT_VERSION });
   const appleByRecording = new Map<string, AppleMatch>();
   const cleanByDeezer = new Map<number, CleanPick>();
   let cleanChecked = false;
   const appleIndex = new AppleIndex();
   const rebuild = () => {
-    songs = buildSongs({ observations, deezer, deezerByRecording, appleByRecording, cleanByDeezer, artistNameKeys: nameKeys, stats: buildStats });
+    songs = buildSongs({ observations, deezer, deezerByRecording, appleByRecording, cleanByDeezer, artistNameKeys: nameKeys, bandIds, stats: buildStats });
     return songs;
   };
   const progress = (force = false) => {
@@ -299,7 +306,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
   try {
   // ---------- 1. Identity ----------
   step('identity', 0.02, 'Identificando al artista y sus otros nombres…');
-  const INC = 'aliases+url-rels+artist-rels+recording-rels+release-rels+work-rels';
+  const INC = ARTIST_INC;
   const main = await mb<any>(`artist/${mbid}?inc=${INC}`, signal);
   if (!main) throw new Error('No se ha encontrado el artista en MusicBrainz.');
 
@@ -371,9 +378,9 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
       if ((e as Error).name === 'AbortError') throw e;
       return false;
     });
-  // Their bands' catalogues, after theirs: the band songs (kept apart, see merge.ts) are confirmed
-  // on Apple Music from them and from their albums' barcodes, never one search per song.
-  const bandNames = uniqueNames(identities.filter((i) => i.kind === 'group').map((i) => i.name));
+  // The catalogues of the bands added to the search, after theirs: their songs are confirmed on
+  // Apple Music from them first (and, like any song, from their albums' barcodes and searches).
+  const bandNames = uniqueNames(identities.filter((i) => i.kind === 'group' && bandIds.has(i.id)).map((i) => i.name));
   let bandCatalogFailed = false;
   const bandCatalogTask = appleCatalogTask
     .then(async () => {
@@ -443,7 +450,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     if (depth !== 'deep') return;
     // One search per song still missing. Before the end, only songs Deezer has confirmed (their
     // album barcode is already checked, so the search is really needed).
-    missing = missingOnApple().filter((s) => (final || deezerOf(s)) && !bandOnly(s));
+    missing = missingOnApple().filter((s) => final || deezerOf(s));
     const terms = [...new Set(missing.map((s) => `${s.mainArtists[0] ?? artist.name} ${s.baseTitle}`))].filter((t) => !appleDone.terms.has(t));
     for (let i = 0; i < terms.length; i++) {
       appleDone.terms.add(terms[i]);
@@ -460,7 +467,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     // tried in December 2026: it found 1 song of 13.)
     const othersOf = () => {
       const m = new Map<string, string>();
-      for (const s of missingOnApple()) if (!bandOnly(s)) for (const n of s.mainArtists) if (!nameKeys.has(key(n))) m.set(nameId(n), n);
+      for (const s of missingOnApple()) for (const n of s.mainArtists) if (!nameKeys.has(key(n))) m.set(nameId(n), n);
       return m;
     };
     const quick = [...othersOf()].filter(([id]) => !appleDone.artists.has(`top:${id}`));
@@ -946,9 +953,10 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
   }
   if (appleErrors || bandCatalogFailed) notes.push('Apple Music no respondió a algunas consultas; puede que falte alguna canción. Vuelve a buscar más tarde para completarla.');
   rebuild();
-  const groups = identities.filter((i) => i.kind === 'group').map((i) => i.name);
-  if (buildStats.groupSongsWithoutArtist) {
-    notes.push(`Hay ${buildStats.groupSongsWithoutArtist} canciones de ${groups.join(', ')} en las que no consta que ${artist.name} participe: están aparte, en «Sus grupos» (ser miembro del grupo no significa cantar en todas sus canciones).`);
+  // Songs of the bands not added to the search, with no proof the artist is on them.
+  const groups = identities.filter((i) => i.kind === 'group' && !bandIds.has(i.id)).map((i) => i.name);
+  if (buildStats.groupSongsWithoutArtist && groups.length) {
+    notes.push(`Se han dejado fuera ${buildStats.groupSongsWithoutArtist} canciones de ${groups.join(', ')} en las que no consta que ${artist.name} participe (ser miembro del grupo no significa cantar en todas sus canciones).`);
   }
 
   closeStep('fin');

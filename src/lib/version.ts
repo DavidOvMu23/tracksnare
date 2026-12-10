@@ -3,4 +3,4 @@
  * is saved changes; add a line to `changes` in i18n.ts. Kept apart so the home page (store.ts)
  * does not load the whole search engine.
  */
-export const RESULT_VERSION = 31;
+export const RESULT_VERSION = 32;
