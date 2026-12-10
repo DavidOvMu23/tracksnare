@@ -106,7 +106,7 @@ export function applyFilters(songs: Song[], f: Filters): Song[] {
 }
 
 /** What a song count means (the home page recounts entries saved with an older meaning). */
-export const COUNT_VERSION = 4;
+export const COUNT_VERSION = 5;
 
 /** The number of songs shown for a search: each song once, as "All" counts them. */
 export const shownCount = (songs: Song[]): number => countByView(songs, DEFAULT_FILTERS).all;

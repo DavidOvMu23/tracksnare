@@ -50,6 +50,7 @@ export function songIds<T extends Recording>(songs: T[]): Map<T, string> {
     if (l) l.push(s);
     else byKey.set(k, [s]);
   }
+  joinSpellings(byKey);
   const out = new Map<T, string>();
   for (const [k, list] of byKey) {
     if (list.length === 1) {
@@ -69,6 +70,87 @@ export function songIds<T extends Recording>(songs: T[]): Map<T, string> {
     for (const s of list) if (!out.has(s)) out.set(s, lengths[0]?.id ?? k);
   }
   return out;
+}
+
+const ARTICLE = /^\s*(el|la|los|las|lo|the|a|an)\s+/i;
+/** The title without a leading article: "La Pedra" is "Pedrá". */
+const noArticle = (t: string) => key(t.replace(ARTICLE, '')) || key(t);
+/** The title with the subtitle in brackets but not the take: "Correcaminos (Estate al loro) [En Directo]". */
+const withSubtitle = (t: string) => noArticle(t.replace(BRACKETS, (m) => (TAKE.test(m) ? ' ' : ` ${m.slice(1, -1)} `)));
+
+/** One letter added, missing or changed (not a digit: "Parte 1" and "Parte 2" are two songs). */
+function oneTypo(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  const da = a.slice(i, a.length - j);
+  const db = b.slice(i, b.length - j);
+  return da.length <= 1 && db.length <= 1 && !/[0-9]/.test(da + db);
+}
+
+/** Within this, two recordings of titles one letter apart are one song ("Sali", "Salir"). */
+const SAME_TAKE_MS = 8_000;
+
+/**
+ * Joins the groups of one song spelt in two ways: Apple Music's typos ("Quemando Tus Recuerdo"),
+ * a leading article ("La Pedra (Fragmento)", "Pedrá") or a subtitle only one of them keeps in
+ * brackets ("Correcaminos (Estate al loro) [En Directo]", "Correcaminos ¡Estate al loro!").
+ */
+function joinSpellings<T extends Recording>(byKey: Map<string, T[]>) {
+  const byArtist = new Map<string, string[]>();
+  for (const k of byKey.keys()) {
+    const artist = k.slice(k.lastIndexOf('|') + 1);
+    byArtist.set(artist, [...(byArtist.get(artist) ?? []), k]);
+  }
+  const parent = new Map<string, string>();
+  const root = (k: string): string => {
+    let r = k;
+    while (parent.has(r)) r = parent.get(r)!;
+    return r;
+  };
+  const join = (a: string, b: string) => {
+    const ra = root(a);
+    const rb = root(b);
+    if (ra === rb) return;
+    // The group with more recordings keeps its key (the usual spelling).
+    if (byKey.get(ra)!.length >= byKey.get(rb)!.length) parent.set(rb, ra);
+    else parent.set(ra, rb);
+  };
+  for (const keys of byArtist.values()) {
+    if (keys.length < 2) continue;
+    const forms = keys.map((k) => {
+      const list = byKey.get(k)!;
+      const bare = new Set(list.map((s) => noArticle((s.baseTitle || s.title).replace(BRACKETS, ' '))));
+      const full = new Set(list.map((s) => withSubtitle(s.title)));
+      return { k, list, bare, full };
+    });
+    const byForm = new Map<string, string>();
+    for (const f of forms)
+      for (const t of [...f.bare, ...f.full]) {
+        if (!t) continue;
+        const other = byForm.get(t);
+        if (other) join(other, f.k);
+        else byForm.set(t, f.k);
+      }
+    for (let x = 0; x < forms.length; x++)
+      for (let y = x + 1; y < forms.length; y++) {
+        const a = forms[x];
+        const b = forms[y];
+        if (root(a.k) === root(b.k)) continue;
+        const typo = [...a.bare].some((ta) => [...b.bare].some((tb) => oneTypo(ta, tb) && Math.min(ta.length, tb.length) >= 4));
+        if (!typo) continue;
+        const near = a.list.some((sa) => b.list.some((sb) => sa.durationMs != null && sb.durationMs != null && Math.abs(sa.durationMs - sb.durationMs) <= SAME_TAKE_MS));
+        if (near) join(a.k, b.k);
+      }
+  }
+  for (const k of [...byKey.keys()]) {
+    const r = root(k);
+    if (r === k) continue;
+    byKey.get(r)!.push(...byKey.get(k)!);
+    byKey.delete(k);
+  }
 }
 
 /** How many different songs `songs` holds. */

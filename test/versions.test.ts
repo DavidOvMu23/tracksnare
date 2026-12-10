@@ -55,6 +55,28 @@ describe('each song once', () => {
     expect(countByView([a, b, sameOnCompilation], DEFAULT_FILTERS).all).toBe(2);
     expect(oneEach([a, b, sameOnCompilation]).map((s) => s.id)).toEqual([a.id, b.id]);
   });
+  it('one song spelt in two ways is still one song: a typo, a leading article, a subtitle in brackets', () => {
+    const quemando = song('Quemando tus recuerdos', { date: '1991-01-01', durationMs: ms(5, 51) });
+    const typo = song('Quemando Tus Recuerdo', { date: '2004-11-15', durationMs: ms(5, 31) });
+    const take2004 = song('Quemando tus recuerdos (versión 2004)', { baseTitle: 'Quemando tus recuerdos', version: 'Versión', date: '2004-11-15', durationMs: ms(5, 31) });
+    const salir = song('Salir', { date: '1998-04-30', durationMs: ms(5, 18) });
+    const sali = song('Sali', { date: '2004-11-15', durationMs: ms(5, 25) });
+    const salir2004 = song('Salir (versión 2004)', { baseTitle: 'Salir', version: 'Versión', date: '2004-11-15', durationMs: ms(5, 24) });
+    const pedra = song('Pedrá', { date: '1995-02-13', durationMs: ms(29, 28) });
+    const fragment = song('La Pedra (Fragmento)', { date: '1997-04-21', durationMs: ms(11, 21) });
+    const correcaminos = song('Correcaminos estate al loro', { date: '1996-02-23', durationMs: ms(2, 32) });
+    const liveOne = song('Correcaminos (Estate al loro) [En Directo]', { baseTitle: 'Correcaminos', live: true, version: 'En directo', date: '2010-11-29', durationMs: ms(2, 48) });
+    const all = [typo, quemando, take2004, sali, salir, salir2004, fragment, pedra, liveOne, correcaminos];
+    expect(countByView(all, DEFAULT_FILTERS).all).toBe(4);
+    expect(oneEach(all).map((s) => s.id).sort()).toEqual([quemando.id, salir.id, pedra.id, correcaminos.id].sort());
+  });
+  it('one letter apart is not enough when the lengths differ, nor a different number', () => {
+    const a = song('Lucha', { date: '2001-01-01', durationMs: ms(3, 0) });
+    const b = song('Luchas', { date: '2003-01-01', durationMs: ms(4, 10) });
+    const p1 = song('Parte 1', { date: '2001-01-01', durationMs: ms(3, 0) });
+    const p2 = song('Parte 2', { date: '2001-01-01', durationMs: ms(3, 0) });
+    expect(countByView([a, b, p1, p2], DEFAULT_FILTERS).all).toBe(4);
+  });
   it('a live take is known by its title or album too, and never shown instead of the studio one', () => {
     const studio = song('Cartas desde Gaia', { date: '2016-01-01', durationMs: ms(4, 3) });
     const live = song('Cartas Desde Gaia (Directo Desde Madrid, WiZink Center)', { baseTitle: 'Cartas Desde Gaia (Directo Desde Madrid, WiZink Center)', date: '2015-01-01', durationMs: ms(4, 22) });
