@@ -18,6 +18,13 @@ describe('relay (server)', () => {
     expect(res.headers.get('cache-control')).toMatch(/max-age=86400/);
     expect(seen).toEqual(['https://musicbrainz.org/ws/2/release?artist=11111111-1111-1111-1111-111111111111&limit=100&fmt=json']);
   });
+  it('does not pass "fresh" on to Genius either', async () => {
+    const seen: string[] = [];
+    vi.stubGlobal('fetch', async (u: URL) => (seen.push(String(u)), answer({ ok: 1 })));
+    const res = await handleApi(new URL('https://x.dev/api/genius/search?q=robe&fresh=1'), { GENIUS_TOKEN: 't' });
+    expect(res.status).toBe(200);
+    expect(seen).toEqual(['https://api.genius.com/search?q=robe']);
+  });
   it('refuses anything else', async () => {
     const upstream = vi.fn(async () => answer({}));
     vi.stubGlobal('fetch', upstream);

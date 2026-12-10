@@ -32,6 +32,7 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
 
 ### Fixed
+- **"Search from scratch" really starts from scratch:** it only skipped the saved or shared search of the artist; the answers saved in the browser, the proxy's shared cache and the bands' saved searches were still used. Now it works like "Search again": every source is asked anew, the bands too, and Genius and Discogs also skip the proxy's cache (so does "Search again").
 - The playlist wizard dropped live and remixed versions next to the studio song of the same title (with "include live and remixes" on), and some came back with Apple Music's names on download: Robe with his bands showed 194 songs and downloaded 202, instead of 204 both times. The version now counts on both steps.
 - Artist suggestions were slow while MusicBrainz sheds searches (busy answers): they now go through Cloudflare's shared cache, a refused one is retried after the second MusicBrainz asks (not 1.5, 3, 6… s) without pausing the search's own requests, and artists already searched (yours and other visitors') show at once while it answers.
 - The artist page keeps the artist's name alone as its title; the bands added to the search show under it by name ("+ Extremoduro"), two at most and the rest behind "+ N more".

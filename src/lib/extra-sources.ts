@@ -1,5 +1,5 @@
 import type { MBCredit } from './credits';
-import { fetchJson } from './http';
+import { fetchJson, wantsFresh } from './http';
 import type { Observation } from './merge';
 import type { PlatformLinks, Release, Role } from './types';
 
@@ -30,9 +30,12 @@ export function apiStatus(): Promise<ApiStatus> {
   return statusPromise;
 }
 
-export const genius = <T = any>(path: string, signal?: AbortSignal) => fetchJson<T>(`/api/genius/${path}`, { lane: 'genius', signal });
+/** "Search again" / "From scratch": the proxy's shared cache is skipped too (`fresh=1`). */
+const fresh = (path: string) => (wantsFresh() ? `${path}${path.includes('?') ? '&' : '?'}fresh=1` : path);
+
+export const genius = <T = any>(path: string, signal?: AbortSignal) => fetchJson<T>(`/api/genius/${fresh(path)}`, { lane: 'genius', signal });
 // Discogs' API terms: nothing of theirs is kept (or shown) more than 6 hours.
-export const discogs = <T = any>(path: string, signal?: AbortSignal) => fetchJson<T>(`/api/discogs/${path}`, { lane: 'discogs', signal, ttlMs: 6 * 60 * 60 * 1000 });
+export const discogs = <T = any>(path: string, signal?: AbortSignal) => fetchJson<T>(`/api/discogs/${fresh(path)}`, { lane: 'discogs', signal, ttlMs: 6 * 60 * 60 * 1000 });
 
 /** Discogs disambiguates homonyms with " (2)". */
 export const cleanDiscogsName = (n: string) => n.replace(/\s+\(\d+\)$/, '').trim();

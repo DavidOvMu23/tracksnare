@@ -109,7 +109,7 @@ export async function handleApi(url: URL, env: ProxyEnv): Promise<Response> {
   if (!token) return json({ error: `${source} not configured` }, 503);
 
   const upstream = new URL(source === 'genius' ? `https://api.genius.com/${sub}` : `https://api.discogs.com/${sub}`);
-  url.searchParams.forEach((v, k) => upstream.searchParams.set(k, v));
+  url.searchParams.forEach((v, k) => k !== 'fresh' && upstream.searchParams.set(k, v));
   const res = await fetch(upstream, {
     headers: {
       'user-agent': UA,

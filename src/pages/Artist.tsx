@@ -390,9 +390,10 @@ export default function Artist({ mbid }: { mbid: string }) {
           mine={saved ?? undefined}
           onKeep={() => { setPicker(null); showSaved(); }}
           onAlone={() => { setPicker(null); showAlone(); }}
-          onPick={(d, withBands, base) => {
+          onPick={(d, withBands, base, scratch) => {
             setPicker(null);
-            start(d, picker === 'again', withBands, base);
+            // "From scratch": like "Search again", no saved answer is used (here or in the shared cache).
+            start(d, picker === 'again' || !!scratch, withBands, base);
           }}
           // Closing before the first search goes back; otherwise what is there stays.
           // With a search on screen it stays; before the first one, back home.
@@ -550,7 +551,7 @@ function BandsEditor({ mbid, name, current, onApply, onClose }: { mbid: string; 
  * does for both): picking such a level opens the newest of them, unless the visitor asks to
  * search from scratch.
  */
-function DepthPicker({ mode, mbid, current, currentBands, offers = [], mine, onKeep, onAlone, onPick, onClose }: { mode: 'new' | 'again' | 'update'; mbid: string; current?: Depth; currentBands: string[]; offers?: ResearchResult[]; mine?: ResearchResult; onKeep?: () => void; onAlone?: () => void; onPick: (d: Depth, bands: string[], base?: ResearchResult) => void; onClose: () => void }) {
+function DepthPicker({ mode, mbid, current, currentBands, offers = [], mine, onKeep, onAlone, onPick, onClose }: { mode: 'new' | 'again' | 'update'; mbid: string; current?: Depth; currentBands: string[]; offers?: ResearchResult[]; mine?: ResearchResult; onKeep?: () => void; onAlone?: () => void; onPick: (d: Depth, bands: string[], base?: ResearchResult, scratch?: boolean) => void; onClose: () => void }) {
   const t = useT();
   const last = current ?? getDepth();
   const { bands, chosen, toggle, picked } = useBandChoice(mbid, currentBands);
@@ -603,7 +604,7 @@ function DepthPicker({ mode, mbid, current, currentBands, offers = [], mine, onK
             )}
             <div className="options two">
               {(['quick', 'deep'] as const).map((d) => (
-                <button key={d} className={`option ${last === d ? 'on' : ''}`} onClick={() => onPick(d, picked(), baseFor(d))} autoFocus={!viewing && last === d}>
+                <button key={d} className={`option ${last === d ? 'on' : ''}`} onClick={() => onPick(d, picked(), baseFor(d), scratch)} autoFocus={!viewing && last === d}>
                   <div className="t">{d === 'quick' ? t.depthQuick : t.depthDeep}{d === 'deep' && <span className="tag">{t.depthMost}</span>}</div>
                   <div className="d">{d === 'quick' ? t.depthQuickHint : t.depthDeepHint}</div>
                   {(() => {
