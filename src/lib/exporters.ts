@@ -155,14 +155,19 @@ export function playlistRows(
   songs: Song[],
   order: PlaylistOrder = DEFAULT_ORDER,
   tags?: Map<string, { url?: string; title: string; artist: string; album: string; explicitness?: string; unplayable?: boolean; isrc?: string; durationMs?: number }>,
+  /** Filled with the songs left out, and why: said in the wizard, never silently. */
+  leftOut?: { song: Song; why: 'unplayable' | 'same'; as?: string }[],
 ): PlaylistRow[] {
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   const rows: PlaylistRow[] = [];
   const sorted = sortSongs(songs, order);
   for (const s of sorted) {
     const tag = tags?.get(s.id);
     // Only sold on the iTunes Store, not on Apple Music: no playlist can have it.
-    if (tag?.unplayable) continue;
+    if (tag?.unplayable) {
+      leftOut?.push({ song: s, why: 'unplayable' });
+      continue;
+    }
     const artist = tag?.artist ?? artistOf(s);
     const title = tag?.title ?? s.title;
     // The same song twice (same title, version and artist) goes once; a live or remixed version
@@ -171,9 +176,12 @@ export function playlistRows(
     // The version is ours on both steps, so the count does not change once Apple's names arrive.
     const same = `${key(title)}|${key(s.version ?? '')}|${key(artist)}`;
     const k = s.apple?.url ?? same;
-    if (seen.has(k) || seen.has(same)) continue;
-    seen.add(k);
-    seen.add(same);
+    if (seen.has(k) || seen.has(same)) {
+      leftOut?.push({ song: s, why: 'same', as: seen.get(k) ?? seen.get(same) });
+      continue;
+    }
+    seen.set(k, `${title} — ${artist}`);
+    seen.set(same, `${title} — ${artist}`);
     rows.push({ title, artist, album: tag?.album ?? s.album?.title ?? '', isrc: tag?.isrc ?? isrcFor(s, tag?.explicitness === 'cleaned'), durationMs: tag?.durationMs ?? s.deezer?.durationMs ?? s.durationMs, appleUrl: tag?.url ?? s.apple?.url });
   }
   return rows;

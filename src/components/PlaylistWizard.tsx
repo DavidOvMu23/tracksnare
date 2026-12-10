@@ -127,18 +127,19 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
   // Songs that go with our spelling (Apple Music's could not be found): said, never hidden.
   const untaggedSongs = tags ? selected.filter((s) => !tags.has(s.id)) : [];
   const untagged = untaggedSongs.length;
-  const rows = useMemo(
-    () =>
-      playlistRows(
+  const [rows, leftOut] = useMemo(() => {
+    const out: { song: Song; why: 'unplayable' | 'same'; as?: string }[] = [];
+    const r = playlistRows(
         selected.map((s) => {
           const d = dates.get(s.id);
           return { ...s, trackPos: pos.get(s.id), ...(orig.has(s.id) && { originalIsrc: orig.get(s.id) }), ...(d && { date: d, year: Number(d.slice(0, 4)) }) };
         }),
-        order,
-        tags ?? undefined,
-      ),
-    [selected, orig, dates, pos, order, tags],
-  );
+      order,
+      tags ?? undefined,
+      out,
+    );
+    return [r, out] as const;
+  }, [selected, orig, dates, pos, order, tags]);
   const parts = useMemo(() => splitParts(rows, SOUNDIIZ_LIMIT), [rows]);
   const behindTheScenes = picked.has('production') || picked.has('writing') || picked.has('more');
   const faithful = picked.size === HEARD.length && HEARD.every((v) => picked.has(v));
@@ -256,6 +257,19 @@ export default function PlaylistWizard({ songs, artist, groups = [], initialView
                           </li>
                         ))}
                         {untagged > 12 && <li>…</li>}
+                      </ul>
+                    </div>
+                  )}
+                  {tags && leftOut.length > 0 && (
+                    <div className="note" style={{ marginTop: 6 }}>
+                      {t.leftOutOfFile(leftOut.length)}
+                      <ul className="untagged">
+                        {leftOut.slice(0, 12).map(({ song: s, why, as }) => (
+                          <li key={s.id}>
+                            {s.title} — {s.artistCredit || s.mainArtists.join(', ')}: {why === 'unplayable' ? t.leftOutUnplayable : t.leftOutSame(as ?? '')}
+                          </li>
+                        ))}
+                        {leftOut.length > 12 && <li>…</li>}
                       </ul>
                     </div>
                   )}

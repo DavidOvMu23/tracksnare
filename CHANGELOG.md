@@ -39,6 +39,7 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
 
 ### Fixed
+- **The playlist wizard says which songs it leaves out of the file, and why:** songs Apple Music no longer plays in the visitor's country (checked when the file is prepared, so the page can still count them) and songs that are the same Apple Music track as another one in the list. Before, the file just had fewer songs than "All" with no word why.
 - **Apple Music's typos are matched:** a title one letter apart from the song's (Apple's "Jugete de Amor" for Extrechinato y Tú's "Juguete de Amor") is its Apple Music track when both last the same, to the second. It used to be left out of the playlist.
 - **The headline with bands added is the artist's own number:** "N songs" counts every song where the artist is heard, the band songs they sing on included (the same number as searching the artist alone), and "+M from the bands" only the band songs they are not shown to be on. Before, the band songs they sing on went into the "+M".
 - **One song spelt in two ways counts once:** Apple Music's typos ("Quemando Tus Recuerdo", "Sali" for "Salir"; one letter apart and the same length within 8 s), a leading article ("La Pedra (Fragmento)" is "Pedrá") and a subtitle only one recording keeps in brackets ("Correcaminos (Estate al loro) [En Directo]") are grouped with the song, so they no longer show up twice in the list, the counts or the playlist (count version 5).
