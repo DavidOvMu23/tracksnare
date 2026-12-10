@@ -119,6 +119,8 @@ export function useResearch(mbid: string) {
       setResult(final);
       setProgress({ phase: 'done', message: 'Listo', ratio: 1, songs: final.songs.length });
       await saveResult(final);
+      // The search saved here is this one now: "Your search, as you made it" opens it.
+      if (!c.signal.aborted) setSaved(final);
       // Only once finished: a half-done search would show a count that is not the real one.
       remember(final);
     } catch (e) {
@@ -157,6 +159,7 @@ export function useResearch(mbid: string) {
             .then(async (r) => {
               if (c.signal.aborted || cancelled) return;
               setResult(r);
+              if (r.version >= RESULT_VERSION) setSaved(r);
               await saveResult(r);
               remember(r);
             })
