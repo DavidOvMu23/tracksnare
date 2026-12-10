@@ -70,3 +70,13 @@ describe('each song once', () => {
     expect(applyFilters([member], { ...DEFAULT_FILTERS, view: 'writing' })).toHaveLength(1);
   });
 });
+
+import { sameTitle } from '../src/lib/normalize';
+describe('censored titles on Apple Music', () => {
+  it('"P**a" is "Puta", letter by letter', () => {
+    expect(sameTitle('P**a', 'Puta')).toBe(true);
+    expect(sameTitle('P**a', 'Pausa')).toBe(false);
+    expect(sameTitle('P**a Humanidad', 'Puta humanidad')).toBe(true);
+    expect(sameTitle('Golfa', 'Golfa')).toBe(true);
+  });
+});

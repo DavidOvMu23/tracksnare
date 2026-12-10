@@ -1,4 +1,4 @@
-import { albumKey, key, nameId, parseTitle, splitNames } from './normalize';
+import { albumKey, key, nameId, parseTitle, sameTitle, splitNames } from './normalize';
 import { cleanUrl, itunes, matchItunes, type ItunesTrack } from './platforms';
 import type { Song } from './types';
 import { isProperRelease } from './merge';
@@ -130,20 +130,24 @@ export interface AppleMatch {
 /** Index of Apple tracks by base title, to match thousands of songs quickly. */
 export class AppleIndex {
   private byTitle = new Map<string, AppleTrack[]>();
+  /** Titles Apple writes censored ("P**a"): matched letter by letter (sameTitle). */
+  private censored: AppleTrack[] = [];
   private seen = new Map<string, string>();
   add(tracks: AppleTrack[], origin = 'catalog') {
     for (const t of tracks) {
       if (this.seen.has(t.trackViewUrl)) continue;
       this.seen.set(t.trackViewUrl, origin);
-      const k = parseTitle(t.trackName).baseKey;
-      (this.byTitle.get(k) ?? this.byTitle.set(k, []).get(k)!).push(t);
+      const p = parseTitle(t.trackName);
+      if (p.base.includes('*')) this.censored.push(t);
+      (this.byTitle.get(p.baseKey) ?? this.byTitle.set(p.baseKey, []).get(p.baseKey)!).push(t);
     }
   }
   match(song: Song): AppleMatch | undefined {
     // The length of the Deezer copy counts too: it is the streaming edition (a re-released
     // mixtape can differ by seconds from the original that MusicBrainz lists).
     const alt = song.deezer?.durationMs ? { ...song, durationMs: song.deezer.durationMs } : undefined;
-    const hits = (this.byTitle.get(key(song.baseTitle)) ?? []).filter((t) => matchItunes(song, [t], true) || (alt && matchItunes(alt, [t])));
+    const same = [...(this.byTitle.get(key(song.baseTitle)) ?? []), ...this.censored.filter((t) => sameTitle(parseTitle(t.trackName).base, song.baseTitle))];
+    const hits = same.filter((t) => matchItunes(song, [t], true) || (alt && matchItunes(alt, [t])));
     if (!hits.length) return;
     // The copy on the song's own album first; never a "Various Artists" compilation if avoidable;
     // the original before Apple's clean copy (both have the same names, and taking whichever came
@@ -320,7 +324,7 @@ export async function appleTags(songs: Song[], signal?: AbortSignal): Promise<Ma
       // Same title and same version (a remix is not the original); several: the strict match.
       const same = tracks.filter((t) => {
         const p = parseTitle(t.trackName);
-        return p.baseKey === key(s.baseTitle) && (p.version ? key(p.version) : '') === (s.version ? key(s.version) : '');
+        return sameTitle(p.base, s.baseTitle) && (p.version ? key(p.version) : '') === (s.version ? key(s.version) : '');
       });
       const t = same.length === 1 ? same[0] : (same.find((x) => matchItunes(s, [x], true)) as T | undefined);
       if (t) put(s.id, t);

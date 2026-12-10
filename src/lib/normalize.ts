@@ -18,6 +18,17 @@ export function key(s: string): string {
   return fold(s).replace(/&/g, ' and ').replace(/[^a-z0-9$]+/g, '');
 }
 
+/**
+ * Same title, also when Apple Music writes it censored: "P**a" is Extremoduro's "Puta" (each *
+ * stands for one letter or digit).
+ */
+export function sameTitle(written: string, title: string): boolean {
+  if (key(written) === key(title)) return true;
+  if (!written.includes('*')) return false;
+  const letters = (x: string) => fold(x).replace(/[^a-z0-9*]+/g, '');
+  return new RegExp(`^${letters(written).replace(/\*/g, '[a-z0-9]')}$`).test(letters(title));
+}
+
 /** Like `key` for names, but names in other scripts (トラヴィス・スコット) are kept instead of emptied. */
 export function nameId(s: string): string {
   return key(s) || s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');

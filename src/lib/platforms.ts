@@ -1,5 +1,5 @@
 import { fetchJson } from './http';
-import { albumKey, durationsClose, key, parseTitle } from './normalize';
+import { albumKey, durationsClose, key, parseTitle, sameTitle } from './normalize';
 import type { Song } from './types';
 
 /**
@@ -31,7 +31,7 @@ export function matchItunes(song: Wanted, results: ItunesTrack[], allowUnknownDu
     // Only on sale, not on Apple Music: a playlist cannot have it.
     if (r.isStreamable === false) return false;
     const p = parseTitle(r.trackName);
-    if (p.baseKey !== titleKey) return false;
+    if (p.baseKey !== titleKey && !sameTitle(p.base, song.baseTitle)) return false;
     if ((p.version ? key(p.version) : '') !== versionKey) return false;
     const credit = key(r.artistName);
     if (!artistKeys.some((a) => credit.includes(a))) return false;
