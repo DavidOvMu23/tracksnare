@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiStatus } from './extra-sources';
 import { ignoreCacheBefore } from './http';
 import { getDepth, getPlatforms, setDepth } from './prefs';
 import { RESULT_VERSION, research, resolveLinkedApple } from './research';
@@ -49,8 +48,9 @@ async function bandSearch(
 }
 
 /**
- * Loads a saved result instantly. A new search waits for the visitor to pick its level
- * (`needsChoice`); a saved one that is old or incomplete is redone at its own level.
+ * Shows a saved result instantly, and always asks for the level and bands (`needsChoice`), with
+ * the saved search and another visitor's offered: picking one that covers the level opens it at
+ * once (only bands not searched yet are searched).
  */
 export function useResearch(mbid: string) {
   const [result, setResult] = useState<ResearchResult | null>(null);
@@ -60,22 +60,12 @@ export function useResearch(mbid: string) {
   // Level of the result on screen, or of the search running.
   const [depth, setShown] = useState<Depth>(getDepth);
   const [needsChoice, setNeedsChoice] = useState(false);
+  // This browser's saved search, offered in the level window with another visitor's (`shared`).
+  const [saved, setSaved] = useState<ResearchResult | null>(null);
   // Another visitor's search of this artist, offered in the level window (`shared`).
   const [offer, setOffer] = useState<ResearchResult | null>(null);
   // Bands added to the search on screen (or running): kept for "Search again" and updates.
   const [bands, setBands] = useState<string[]>([]);
-
-  /** Uses another visitor's search as if it were this browser's own. */
-  const adopt = useCallback((r: ResearchResult) => {
-    setOffer(null);
-    setNeedsChoice(false);
-    setResult(r);
-    setShown(r.depth ?? 'deep');
-    setBands(r.bands ?? []);
-    setProgress({ phase: 'done', message: 'Listo', ratio: 1, songs: r.songs.length });
-    remember(r);
-    void saveResult(r);
-  }, []);
 
   /**
    * The artist's search with the bands asked for. The artist is searched only without `base` (a
@@ -140,7 +130,7 @@ export function useResearch(mbid: string) {
   useEffect(() => {
     let cancelled = false;
     const shared = new AbortController();
-    Promise.all([loadResult(mbid), apiStatus()]).then(async ([stored, status]) => {
+    loadResult(mbid).then(async (stored) => {
       if (cancelled) return;
       // Dates taken from Genius leaks in searches saved before that was fixed.
       // Discogs data is not shown once it is more than 6 hours old (its API terms).
@@ -171,25 +161,11 @@ export function useResearch(mbid: string) {
             })
             .catch(() => {});
         }
-        // Made by an older engine: shown as it is, with a notice; the visitor decides when to update.
-        if (saved.version < RESULT_VERSION) return;
-        // Redo it when it is old, or when Genius/Discogs became available after it was made,
-        // unless another visitor has shared a newer search from this week: that one, at once.
-        const newSource = (status.genius && !saved.configured?.genius) || (status.discogs && !saved.configured?.discogs);
-        if (Date.now() - saved.finishedAt > STALE_MS || newSource) {
-          const other = await loadShared(mbid, shared.signal);
-          if (cancelled) return;
-          const better = other?.finishedAt && other.finishedAt > saved.finishedAt && Date.now() - other.finishedAt < SHARED_FRESH_MS && other.version >= saved.version && (other.depth === 'deep' || saved.depth === 'quick');
-          if (better && !newSource) {
-            adopt(other);
-            // Their bands, from the visitor's own search: added to it (each one reused if it can be).
-            if (saved.bands?.length) run(other.depth ?? 'deep', saved.bands, false, other);
-          } else run(saved.depth ?? 'deep', saved.bands ?? []);
-        }
-        return;
+        // Then, like any visit, the level window (below), with this search offered in it.
       }
-      // Never searched here: the visitor always picks the level and the bands. Another visitor's
-      // search, if there is one, is offered in that window (it opens at once when picked).
+      // Every visit starts with the level window (level and bands), where the search saved here
+      // (`saved`) and another visitor's (`shared`) are offered: each opens at once when picked.
+      setSaved(saved?.finishedAt && saved.version >= RESULT_VERSION ? saved : null);
       const other = await loadShared(mbid, shared.signal);
       if (cancelled) return;
       setOffer(other?.finishedAt ? other : null);
@@ -200,7 +176,7 @@ export function useResearch(mbid: string) {
       shared.abort();
       ctrl.current?.abort();
     };
-  }, [mbid, run, adopt]);
+  }, [mbid, run]);
 
   /**
    * Starts a search at the chosen level. `again` ("Search again") asks every source anew
@@ -231,5 +207,5 @@ export function useResearch(mbid: string) {
   // A finished artist search is kept: only the bands still missing are searched again.
   const retry = useCallback(() => run(depth, bands, false, result?.finishedAt ? result : undefined), [run, depth, bands, result]);
 
-  return { result, progress, error, depth, bands, start, retry, setBandsTo, needsChoice, shared: offer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
+  return { result, progress, error, depth, bands, start, retry, setBandsTo, needsChoice, closeChoice: () => setNeedsChoice(false), saved, shared: offer, running: !!progress && progress.phase !== 'done' && progress.phase !== 'error' };
 }

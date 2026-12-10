@@ -35,12 +35,12 @@ MusicBrainz allows one request per second, so a big artist's first search spends
 
 ### Shared searches (`lib/shared.ts`, `server/shared.ts`)
 
-A finished search is uploaded (`POST /api/shared/result/<mbid>`) and kept in Cloudflare KV (binding `SHARED`). Whoever opens that artist later without a saved search of their own still gets the "Which search?" window (level and bands), where it is offered:
+A finished search is uploaded (`POST /api/shared/result/<mbid>`) and kept in Cloudflare KV (binding `SHARED`). Opening an artist always starts with the "Which search?" window (level and bands), even with a search saved in the browser (shown behind it; closing the window keeps it). The saved search and another visitor's are offered there:
 
-- each level it covers says so (a deep search covers both), with its age (over a week old: their latest releases may be missing), and picking that level opens it at once; only the bands added are searched, each reused if anyone searched it this week;
+- each level one of them covers says so (a deep search covers both; the newest wins, saying whether it is the visitor's own), with its age (over a week old: their latest releases may be missing), and picking that level opens it at once; only the bands added are searched, each reused if anyone searched it this week;
 - a switch searches from scratch instead;
 - the page then says it is another visitor's search, and "Search again" makes a new one;
-- a saved search of their own that is over a week old is replaced by a shared one from this week instead of being redone.
+- nothing is redone on its own any more: an old search says so in the window, and the visitor picks.
 
 Searches saved in a browser before sharing existed (or whose upload failed) are uploaded in the background a few seconds after the page loads (`shareSaved`), one by one, and remembered in localStorage so each goes up once; ones over 90 days old are not sent. An upload keeps the date the search was made (never later than now), so its age shows when it is offered, and it never replaces a newer one.
 
@@ -103,7 +103,7 @@ Other rules:
 
 - **Lead or featured:** the official title ("feat.") decides; otherwise the best-supported credit.
 - **Confidence** per source: Deezer and Apple 3, MusicBrainz/Discogs/Genius 2.
-- **Bands:** being a member is not proof. A band's song only counts as theirs when a source puts the artist on it. The rest are left out, unless the visitor **added that band to the search**: the "Which search?" window lists the artist's bands (`artistBands`, the same MusicBrainz request the search makes first, so it is cached), and the ticked ones (`ResearchResult.bands`) keep all their songs as **band songs** (role `band`, low confidence), under *Their bands* and in *All*, but not in the headline count. The choice is kept for "Search again" and the weekly refresh.
+- **Bands:** being a member is not proof. A band's song only counts as theirs when a source puts the artist on it. The rest are left out, unless the visitor **added that band to the search**: the "Which search?" window lists the artist's bands (`artistBands`, the same MusicBrainz request the search makes first, so it is cached), and the ticked ones (`ResearchResult.bands`) keep all their songs as **band songs** (role `band`, low confidence), under *Their bands* and in *All*, but not in the headline count. The choice is kept for "Search again" and preselected in the window next time.
 - **An artist with bands is made of separate searches** (`bands.ts`, `useResearch.ts`): the artist's own search (without bands) plus each band's own search, joined by `combine()` (the songs the band sings become band songs; a song already in the artist's search stays theirs, once). Each piece is saved in the browser and shared under its own artist: `shareResult` and `loadShared` always handle the artist alone (`artistOnly`). So adding Extremoduro to a search of Robe someone already made only searches Extremoduro (or loads it, if anyone searched it this week at that level or deeper), and a search of Robe with Extremoduro gives a search of Robe alone to whoever opens Robe. The **Bands** button on the artist page (`setBandsTo`) adds or removes bands on a finished search without searching the artist again; "Search again" searches every piece anew.
 - **Videos** (`video: true` on MusicBrainz) and **iTunes-only tracks** (`isStreamable: false`) are dropped.
 - **Date:** the earliest of the official records and the Deezer copy. Then, in this order of fallback:

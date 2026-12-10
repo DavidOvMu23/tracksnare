@@ -43,7 +43,7 @@ function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (
 }
 
 export default function Artist({ mbid }: { mbid: string }) {
-  const { result, progress, error, running, depth, bands, start, retry, setBandsTo, needsChoice, shared } = useResearch(mbid);
+  const { result, progress, error, running, depth, bands, start, retry, setBandsTo, needsChoice, closeChoice, saved, shared } = useResearch(mbid);
   // Adding or removing bands on a finished search (only the new bands are searched).
   const [bandsEdit, setBandsEdit] = useState(false);
   // Level picker: before a new search, for "Search again" (fresh) and to update an old result.
@@ -372,13 +372,16 @@ export default function Artist({ mbid }: { mbid: string }) {
           mbid={mbid}
           current={result?.depth}
           currentBands={bands}
-          shared={picker ? undefined : (shared ?? undefined)}
+          offers={picker ? [] : [saved, shared].filter((r): r is ResearchResult => !!r)}
+          mine={saved ?? undefined}
+          onKeep={closeChoice}
           onPick={(d, withBands, base) => {
             setPicker(null);
             start(d, picker === 'again', withBands, base);
           }}
           // Closing before the first search goes back; otherwise what is there stays.
-          onClose={() => (picker ? setPicker(null) : (location.hash = '#/'))}
+          // With a search on screen it stays; before the first one, back home.
+          onClose={() => (picker ? setPicker(null) : result ? closeChoice() : (location.hash = '#/'))}
         />
       )}
       {wizard && result && <Suspense fallback={null}><PlaylistWizard songs={songs} artist={result.artist.name} groups={result.artist.identities.filter((i) => i.kind === 'group').map((i) => i.name)} initialView={filters.view} onClose={() => setWizard(false)} /></Suspense>}
@@ -527,17 +530,18 @@ function BandsEditor({ mbid, name, current, onApply, onClose }: { mbid: string; 
 }
 
 /**
- * The level (and bands) of a search. `shared`: another visitor's search of the artist, shown on
- * the levels it can stand for (a deep one does for both) and used when one of them is picked,
- * unless the visitor asks to search from scratch.
+ * The level (and bands) of a search. `offers`: searches of the artist already made (the one saved
+ * here, `mine`, and another visitor's), each shown on the levels it can stand for (a deep one
+ * does for both): picking such a level opens the newest of them, unless the visitor asks to
+ * search from scratch.
  */
-function DepthPicker({ mode, mbid, current, currentBands, shared, onPick, onClose }: { mode: 'new' | 'again' | 'update'; mbid: string; current?: Depth; currentBands: string[]; shared?: ResearchResult; onPick: (d: Depth, bands: string[], base?: ResearchResult) => void; onClose: () => void }) {
+function DepthPicker({ mode, mbid, current, currentBands, offers = [], mine, onKeep, onPick, onClose }: { mode: 'new' | 'again' | 'update'; mbid: string; current?: Depth; currentBands: string[]; offers?: ResearchResult[]; mine?: ResearchResult; onKeep?: () => void; onPick: (d: Depth, bands: string[], base?: ResearchResult) => void; onClose: () => void }) {
   const t = useT();
   const last = current ?? getDepth();
   const { bands, chosen, toggle, picked } = useBandChoice(mbid, currentBands);
   const [scratch, setScratch] = useState(false);
-  const covers = (d: Depth) => !!shared && !scratch && (shared.depth === 'deep' || d === 'quick');
-  const age = shared?.finishedAt ? Date.now() - shared.finishedAt : 0;
+  const baseFor = (d: Depth) =>
+    scratch ? undefined : offers.filter((r) => r.depth === 'deep' || d === 'quick').sort((x, y) => (y.finishedAt ?? 0) - (x.finishedAt ?? 0))[0];
   return (
     <>
       <div className="overlay" onClick={onClose} />
@@ -545,6 +549,19 @@ function DepthPicker({ mode, mbid, current, currentBands, shared, onPick, onClos
         <button className="close" onClick={onClose} aria-label={t.close}><X size={18} /></button>
         <h2>{t.depthTitle}</h2>
         <p className="lead">{mode === 'again' ? t.depthLeadAgain : mode === 'update' ? t.depthLeadUpdate : t.depthLead}</p>
+        {mine && onKeep && (() => {
+          // The search saved here, as it was made (with its bands): shown as it is.
+          const names = (mine.bands ?? []).map((id) => mine.artist.identities.find((i) => i.id === id)?.name).filter((n): n is string => !!n);
+          return (
+            <button className="option keep" onClick={onKeep} autoFocus>
+              <div className="t">{t.keepTitle}<span className="tag">{t.offerInstant}</span></div>
+              <div className="d">
+                {names.length ? t.keepWith(mine.artist.name, listJoin(names)) : mine.artist.name} · {mine.depth === 'quick' ? t.depthQuick : t.depthDeep} · {t.ago(Date.now() - (mine.finishedAt ?? 0))}
+              </div>
+            </button>
+          );
+        })()}
+        {mine && onKeep && <div className="keep-or">{t.keepOr}</div>}
         {bands === null ? (
           <p className="bands-note loading">{t.bandsLoading}</p>
         ) : bands.length > 0 && (
@@ -556,16 +573,20 @@ function DepthPicker({ mode, mbid, current, currentBands, shared, onPick, onClos
         )}
         <div className="options two">
           {(['quick', 'deep'] as const).map((d) => (
-            <button key={d} className={`option ${last === d ? 'on' : ''}`} onClick={() => onPick(d, picked(), covers(d) ? shared : undefined)} autoFocus={last === d}>
+            <button key={d} className={`option ${last === d ? 'on' : ''}`} onClick={() => onPick(d, picked(), baseFor(d))} autoFocus={!mine && last === d}>
               <div className="t">{d === 'quick' ? t.depthQuick : t.depthDeep}{d === 'deep' && <span className="tag">{t.depthMost}</span>}</div>
               <div className="d">{d === 'quick' ? t.depthQuickHint : t.depthDeepHint}</div>
-              {covers(d) && (
-                <div className="shared-ready">{(age < SHARED_FRESH_MS ? t.depthShared : t.depthSharedOld)(shared!.depth === d ? '' : t.depthDeep, t.ago(age))}{chosen.size > 0 && ` ${t.depthSharedBands}`}</div>
-              )}
+              {(() => {
+                const base = baseFor(d);
+                if (!base) return null;
+                const age = Date.now() - (base.finishedAt ?? 0);
+                const text = base === mine ? (age < SHARED_FRESH_MS ? t.depthMine : t.depthMineOld) : age < SHARED_FRESH_MS ? t.depthShared : t.depthSharedOld;
+                return <div className="shared-ready">{text(base.depth === d ? '' : t.depthDeep, t.ago(age))}{chosen.size > 0 && ` ${t.depthSharedBands}`}</div>;
+              })()}
             </button>
           ))}
         </div>
-        {shared && (
+        {offers.length > 0 && (
           <label className="toggle scratch">
             <input type="checkbox" checked={scratch} onChange={() => setScratch((x) => !x)} />
             <span className="sw" />
