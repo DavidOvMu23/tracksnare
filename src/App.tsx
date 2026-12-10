@@ -2,13 +2,15 @@
  * App shell: a tiny hash router. `#/artista/<mbid>` shows an artist's page (their discography,
  * found by `useResearch`), `#/legal` the legal notice and privacy policy, `#/licencias` the open-source licences, `#/fotos` the photo credits; anything else shows the home page. No router library is needed.
  */
-import { useEffect, useState } from 'react';
-import Artist from './pages/Artist';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import Home from './pages/Home';
-import Legal from './pages/Legal';
-import Licenses from './pages/Licenses';
-import PhotoCredits from './pages/PhotoCredits';
 import Topbar from './components/Topbar';
+
+// Loaded when first opened: the home page does not wait for them.
+const Artist = lazy(() => import('./pages/Artist'));
+const Legal = lazy(() => import('./pages/Legal'));
+const Licenses = lazy(() => import('./pages/Licenses'));
+const PhotoCredits = lazy(() => import('./pages/PhotoCredits'));
 
 function route() {
   const m = location.hash.match(/^#\/artista\/([0-9a-f-]{36})/);
@@ -31,7 +33,9 @@ export default function App() {
   return (
     <>
       <Topbar showSearch={r.page !== 'home'} />
-      {r.page === 'artist' ? <Artist key={r.mbid} mbid={r.mbid} /> : r.page === 'legal' ? <Legal /> : r.page === 'licenses' ? <Licenses /> : r.page === 'photos' ? <PhotoCredits /> : <Home />}
+      <Suspense fallback={<div className="page-loading" aria-busy="true" />}>
+        {r.page === 'artist' ? <Artist key={r.mbid} mbid={r.mbid} /> : r.page === 'legal' ? <Legal /> : r.page === 'licenses' ? <Licenses /> : r.page === 'photos' ? <PhotoCredits /> : <Home />}
+      </Suspense>
       <div className="bottom-fade" aria-hidden="true" />
     </>
   );

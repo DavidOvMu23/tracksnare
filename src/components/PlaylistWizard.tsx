@@ -1,13 +1,17 @@
-import { ArrowLeft, Check, Copy, Download, ExternalLink, Plus, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Check, Copy, Download, ExternalLink, Plus, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { download, fileSlug, partTitle, playlistCsv, playlistRows, playlistText, splitParts, type OrderBy, type PlaylistOrder } from '../lib/exporters';
 import { onMyPlatforms, songMatches, VIEWS, type Filters, type View } from '../lib/filters';
-import { loadResult, savedArtists } from '../lib/store';
+import { loadResult, rememberArtist, saveResult, savedArtists } from '../lib/store';
+import { research } from '../lib/research';
+import { useArtistSearch } from '../lib/useArtistSearch';
+import { loadShared, shareResult } from '../lib/sharedClient';
+import { SHARED_FRESH_MS } from '../lib/shared';
 import { redateSaved } from '../lib/merge';
 import { useT, type Dict } from '../lib/i18n';
-import { getOrder, getPlatforms, setOrder } from '../lib/prefs';
+import { getDepth, getOrder, getPlatforms, setOrder } from '../lib/prefs';
 import { appleOriginals, originalIsrcs } from '../lib/clean';
-import { ACTIVE_PLATFORMS, PLATFORM_LABEL, type Platform, type Song } from '../lib/types';
+import { ACTIVE_PLATFORMS, bandOnly, PLATFORM_LABEL, type Platform, type ResearchResult, type Song } from '../lib/types';
 import { PlatformLogo } from './PlatformLogo';
 import { appleNow, appleTags, type AppleTags } from '../lib/apple';
 
@@ -17,24 +21,49 @@ import { appleNow, appleTags, type AppleTags } from '../lib/apple';
  * playlist), so nobody pays anything.
  */
 
-const choices = (t: Dict): { id: Exclude<View, 'all'>; label: string; desc: string }[] => [
+const choices = (t: Dict, bands?: string[]): { id: Exclude<View, 'all'>; label: string; desc: string }[] => [
   { id: 'main', label: t.choiceMain, desc: t.choiceMainD },
   { id: 'featured', label: t.choiceFeat, desc: t.choiceFeatD },
   { id: 'production', label: t.choiceProd, desc: t.choiceProdD },
   { id: 'writing', label: t.choiceWriting, desc: t.choiceWritingD },
   { id: 'more', label: t.choiceMore, desc: t.choiceMoreD },
+  // Only offered when there are such songs, and never picked by default.
+  ...(bands ? [{ id: 'band' as const, label: t.choiceBand, desc: t.choiceBandD(bands.join(', ')) }] : []),
 ];
+
+/** Another artist's songs for this playlist: the ones on the visitor's platforms, with ids of their own. */
+const songsOf = (id: string, r: ResearchResult) => {
+  const mineNow = getPlatforms();
+  // Each search numbers its songs on its own: prefixed so two searches never share an id.
+  return redateSaved(r.songs).filter((s) => onMyPlatforms(s, mineNow, r.checked)).map((s) => ({ ...s, id: `${id}:${s.id}` }));
+};
+
+interface OtherArtist {
+  mbid: string;
+  name: string;
+  songs: Song[];
+  /** Searched from here and still running: its songs join as they are confirmed. */
+  searching?: boolean;
+  failed?: boolean;
+}
 
 
 const SOUNDIIZ_LIMIT = 200;
 
-export default function PlaylistWizard({ songs, artist, mbid, initialView, onClose }: { songs: Song[]; artist: string; mbid?: string; initialView: View; onClose: () => void }) {
+export default function PlaylistWizard({ songs, artist, mbid, groups = [], initialView, onClose }: { songs: Song[]; artist: string; mbid?: string; groups?: string[]; initialView: View; onClose: () => void }) {
   const t = useT();
-  const CHOICES = choices(t);
-  // More artists in the same playlist (a singer and their band…), from the visitor's saved
-  // searches: their songs join these, with the same choices, and each Apple Music track once.
-  const [others, setOthers] = useState<{ mbid: string; name: string; songs: Song[] }[]>([]);
+  // More artists in the same playlist (a singer and their band…): from the visitor's saved
+  // searches, or searched from here. Their songs join these, with the same choices, and each
+  // Apple Music track once.
+  const [others, setOthers] = useState<OtherArtist[]>([]);
+  const hasBandSongs = useMemo(() => [songs, ...others.map((o) => o.songs)].some((l) => l.some(bandOnly)), [songs, others]);
+  const CHOICES = choices(t, hasBandSongs ? (groups.length ? groups : [t.viewBand.toLowerCase()]) : undefined);
   const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
+  const found = useArtistSearch(adding ? query : '');
+  // Searches started here, cancelled when their artist is removed or the wizard closes.
+  const searches = useRef(new Map<string, AbortController>());
+  useEffect(() => () => searches.current.forEach((c) => c.abort()), []);
   const [saved, setSaved] = useState<{ mbid: string; name: string }[] | null>(null);
   useEffect(() => {
     if (!adding || saved) return;
@@ -53,15 +82,51 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
       gone = true;
     };
   }, [adding, saved, mbid]);
-  const addArtist = async (id: string) => {
-    const r = await loadResult(id);
-    if (!r) return;
-    const mineNow = getPlatforms();
-    // Each search numbers its songs on its own: prefixed so two searches never share an id.
-    const list = redateSaved(r.songs).filter((s) => onMyPlatforms(s, mineNow, r.checked)).map((s) => ({ ...s, id: `${id}:${s.id}` }));
-    setOthers((o) => (o.some((x) => x.mbid === id) ? o : [...o, { mbid: id, name: r.artist.name, songs: list }]));
+  const addArtist = async (id: string, name?: string) => {
+    if (id === mbid || others.some((o) => o.mbid === id)) return;
     setAdding(false);
+    setQuery('');
+    const r = await loadResult(id);
+    if (r?.finishedAt) {
+      setOthers((o) => (o.some((x) => x.mbid === id) ? o : [...o, { mbid: id, name: r.artist.name, songs: songsOf(id, r) }]));
+      return;
+    }
+    // Another visitor's search from this week: used at once.
+    const other = await loadShared(id);
+    if (other?.finishedAt && Date.now() - other.finishedAt < SHARED_FRESH_MS) {
+      void saveResult(other);
+      setOthers((o) => (o.some((x) => x.mbid === id) ? o : [...o, { mbid: id, name: other.artist.name, songs: songsOf(id, other) }]));
+      return;
+    }
+    // Never searched (or left half-way): searched now, at the visitor's usual level, and saved
+    // like any other search so their page opens at once later.
+    setOthers((o) => (o.some((x) => x.mbid === id) ? o : [...o, { mbid: id, name: name ?? r?.artist.name ?? '…', songs: [], searching: true }]));
+    const update = (patch: Partial<OtherArtist>) => setOthers((list) => list.map((o) => (o.mbid === id ? { ...o, ...patch } : o)));
+    const c = new AbortController();
+    searches.current.set(id, c);
+    try {
+      const final = await research(id, {
+        signal: c.signal,
+        depth: getDepth(),
+        onProgress: () => {},
+        onPartial: (p) => !c.signal.aborted && update({ name: p.artist.name, songs: songsOf(id, p) }),
+      });
+      await saveResult(final);
+      shareResult(final);
+      const list = songsOf(id, final);
+      rememberArtist({ mbid: id, name: final.artist.name, image: final.artist.image, songs: list.filter((s) => !bandOnly(s)).length });
+      if (!c.signal.aborted) update({ name: final.artist.name, songs: list, searching: false });
+    } catch {
+      if (!c.signal.aborted) update({ searching: false, failed: true });
+    } finally {
+      searches.current.delete(id);
+    }
   };
+  const removeArtist = (id: string) => {
+    searches.current.get(id)?.abort();
+    setOthers((l) => l.filter((x) => x.mbid !== id));
+  };
+  const searching = others.some((o) => o.searching);
   const names = [artist, ...others.map((o) => o.name)];
   const artistsLabel = names.join(' + ');
   const [step, setStep] = useState(1);
@@ -81,7 +146,7 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
 
   const defaultName = useMemo(() => {
     const labels = CHOICES.filter((c) => picked.has(c.id)).map((c) => c.label.toLowerCase());
-    return `${artistsLabel} — ${labels.length === CHOICES.length ? t.everything : labels.join(t.joinAnd) || 'playlist'}`;
+    return `${artistsLabel} — ${CHOICES.every((c) => c.id === 'band' || picked.has(c.id)) ? t.everything : labels.join(t.joinAnd) || 'playlist'}`;
   }, [artistsLabel, picked, t]); // CHOICES derives from t
   const [name, setName] = useState('');
   const playlistName = name.trim() || defaultName;
@@ -215,16 +280,34 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
             <div className="artist-chips">
               <span className="artist-chip">{artist}</span>
               {others.map((o) => (
-                <span key={o.mbid} className="artist-chip">
+                <span key={o.mbid} className={`artist-chip ${o.failed ? 'failed' : ''}`} title={o.failed ? t.artistSearchFailed : undefined}>
+                  {o.searching && <span className="spinner" aria-hidden="true" style={{ width: 12, height: 12, borderWidth: 2 }} />}
                   {o.name}
-                  <button aria-label={t.removeArtist(o.name)} onClick={() => setOthers((l) => l.filter((x) => x.mbid !== o.mbid))}><X size={13} strokeWidth={2.6} /></button>
+                  {(o.searching || o.failed) && <span className="chip-count">{o.failed ? t.artistSearchFailedShort : t.nSongs(o.songs.length)}</span>}
+                  <button aria-label={t.removeArtist(o.name)} onClick={() => removeArtist(o.mbid)}><X size={13} strokeWidth={2.6} /></button>
                 </span>
               ))}
               <button className="artist-chip add" aria-expanded={adding} onClick={() => setAdding((a) => !a)}><Plus size={14} strokeWidth={2.6} />{t.addArtist}</button>
             </div>
             {adding && (
               <div className="artist-pick">
-                {saved === null ? (
+                <div className="search compact artist-find">
+                  <Search size={16} />
+                  <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.findArtist} aria-label={t.findArtist} autoComplete="off" spellCheck={false} />
+                  {found.loading && <span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} />}
+                </div>
+                {query.trim().length >= 2 && (
+                  <div className="artist-chips artist-found">
+                    {found.items.filter((x) => x.mbid !== mbid && !others.some((o) => o.mbid === x.mbid)).map((x) => (
+                      <button key={x.mbid} className="artist-chip add" onClick={() => void addArtist(x.mbid, x.name)}>
+                        {x.name}
+                        {(x.disambiguation || x.country) && <span className="chip-count">{x.disambiguation || x.country}</span>}
+                      </button>
+                    ))}
+                    {found.done && !found.loading && found.items.length === 0 && <p className="faithful">{t.noResultsFor(query.trim())}</p>}
+                  </div>
+                )}
+                {query.trim().length < 2 && (saved === null ? (
                   <p className="faithful">{t.preparingList}</p>
                 ) : saved.filter((x) => !others.some((o) => o.mbid === x.mbid)).length ? (
                   <div className="artist-chips">
@@ -232,10 +315,11 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
                       <button key={x.mbid} className="artist-chip add" onClick={() => void addArtist(x.mbid)}>{x.name}</button>
                     ))}
                   </div>
-                ) : null}
+                ) : null)}
                 <p className="faithful">{t.addArtistHint}</p>
               </div>
             )}
+            {searching && <p className="faithful">{t.artistSearching}</p>}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
               <label className="toggle"><input type="checkbox" checked={versions} onChange={(e) => setVersions(e.target.checked)} /><span className="sw" />{t.includeVersions}</label>
             </div>
@@ -265,7 +349,7 @@ export default function PlaylistWizard({ songs, artist, mbid, initialView, onClo
             {behindTheScenes && <div className="note warn">{t.behindTheScenes}</div>}
             <div className="modal-actions">
               <span />
-              <button className="btn primary" disabled={!rows.length} onClick={() => setStep(mine.length === 1 ? 3 : 2)}>{mine.length === 1 ? t.createIn(PLATFORM_LABEL[mine[0]]) : t.next}</button>
+              <button className="btn primary" disabled={!rows.length || searching} title={searching ? t.artistSearching : undefined} onClick={() => setStep(mine.length === 1 ? 3 : 2)}>{mine.length === 1 ? t.createIn(PLATFORM_LABEL[mine[0]]) : t.next}</button>
             </div>
           </>
         )}

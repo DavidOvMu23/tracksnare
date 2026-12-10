@@ -33,6 +33,16 @@ Redeploy after adding them: **Deployments → … → Retry deployment**. To che
 
 Never commit `.env`. It is in `.gitignore`.
 
+## 3. Shared searches (KV)
+
+Finished searches are shared between visitors through a Cloudflare KV namespace (free: 100,000 reads and 1,000 writes a day). Without it the site works as before, only without the *Recently searched* list and shared results.
+
+1. **Workers & Pages → KV → Create namespace**, name it e.g. `tracksnare-shared`.
+2. In the Pages project: **Settings → Bindings → Add → KV namespace**. Variable name: `SHARED` (exactly), namespace: the one you created. Add it for *Production* (and *Preview* if you use it).
+3. Redeploy. To check, open `https://<your site>/api/shared/recent`: it answers `{"artists":[]}` (a 503 means the binding is missing).
+
+Each shared search costs 4 writes (the search, its summary, the recent list and the uploader's daily count), so the free plan holds about 250 uploads a day; past that, uploads fail silently and searching still works. Each shared search is deleted 90 days after it was last replaced, so the 1 GB of free space does not fill up; popular artists are renewed by new searches. In development (`npm run dev`) shared searches live in memory and are lost when the server restarts.
+
 ## 3. Use a subdomain of your own domain
 
 In the project, go to **Custom domains → Set up a custom domain** and enter the subdomain, for example `tracksnare.yourdomain.com`.
@@ -60,5 +70,6 @@ Every push to `main` deploys a new version. Pull requests get their own preview 
 - [ ] Artist photos show with their author and license on an artist page.
 - [ ] `public/_headers` was deployed (check the response headers of the home page).
 - [ ] The proxy refuses other sites: a request to `/api/...` from another origin gets 403 (only `/api/status` answers everyone).
+- [ ] MusicBrainz goes through the proxy: in the browser's network panel, a search asks `/api/musicbrainz/...`, and repeating it from another browser shows `x-tracksnare-cache: hit`.
 - [ ] If Discogs is on, its notice is in the footer and its data shows "Data provided by Discogs".
 - [ ] The user agent in `server/proxy.ts` points to your repository, so API providers can reach you.

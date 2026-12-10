@@ -1,5 +1,6 @@
 // Cloudflare Pages Function: serves /api/* with the tokens stored as Cloudflare secrets.
-import { handleApi, type ProxyEnv } from '../../server/proxy';
+import { CACHE_HEADER, handleApi, type ProxyEnv } from '../../server/proxy';
+import { handleShared } from '../../server/shared';
 
 /** Only Tracksnare's own pages may use the proxy, so the private tokens are not an open relay
  *  for other sites or scripts (the API terms forbid sharing credentials with third parties). */
@@ -20,9 +21,30 @@ export const onRequestGet = async ({ request, env }: { request: Request; env: Pr
     return new Response(JSON.stringify({ error: 'forbidden' }), { status: 403, headers: { 'content-type': 'application/json' } });
   }
   const cache = (caches as unknown as { default: Cache }).default;
-  const hit = await cache.match(request);
-  if (hit) return hit;
+  // "Search again" asks for a fresh answer (`fresh=1`): the cache is skipped, then refreshed.
+  const fresh = url.searchParams.has('fresh');
+  const keyUrl = new URL(url);
+  keyUrl.searchParams.delete('fresh');
+  const key = new Request(keyUrl.toString(), { method: 'GET' });
+  const hit = fresh ? undefined : await cache.match(key);
+  if (hit) {
+    // Said to the browser: an answer from the cache does not count against MusicBrainz's pace.
+    const res = new Response(hit.body, hit);
+    res.headers.set(CACHE_HEADER, 'hit');
+    return res;
+  }
   const res = await handleApi(url, env);
-  if (res.ok && !url.pathname.endsWith('/status')) await cache.put(request, res.clone());
+  const cacheable = res.ok || (res.status === 404 && url.pathname.startsWith('/api/musicbrainz/'));
+  if (cacheable && !url.pathname.endsWith('/status')) await cache.put(key, res.clone());
   return res;
+};
+
+/** A visitor's finished search, shared with the next ones (server/shared.ts). */
+export const onRequestPost = async ({ request, env }: { request: Request; env: ProxyEnv }) => {
+  const url = new URL(request.url);
+  if (!fromOwnSite(request) || !url.pathname.startsWith('/api/shared/')) {
+    return new Response(JSON.stringify({ error: 'forbidden' }), { status: 403, headers: { 'content-type': 'application/json' } });
+  }
+  const body = await request.text();
+  return handleShared({ method: 'POST', path: url.pathname.slice('/api/shared/'.length), body, ip: request.headers.get('cf-connecting-ip') ?? undefined }, env.SHARED);
 };

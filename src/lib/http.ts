@@ -112,7 +112,20 @@ export interface FetchOptions {
   urgent?: boolean;
   /** JSON body: the request becomes a POST (the body is part of the cache key). */
   body?: unknown;
+  /**
+   * Our own relay of `url` (MusicBrainz through Cloudflare's shared cache). `url` stays the cache
+   * key, and `url` itself is asked whenever the relay fails or is not there (`onViaFailed`).
+   */
+  via?: string;
+  onViaFailed?: () => void;
 }
+
+/** Headers the relay (server/proxy.ts) puts on its answers. */
+const PROXY_HEADER = 'x-tracksnare-proxy';
+const CACHE_HEADER = 'x-tracksnare-cache';
+
+/** "Search again" is on: the relay must skip its shared cache too. */
+export const wantsFresh = () => floor > 0;
 
 /** Saved answers older than this are ignored ("Search again" must see new releases). */
 let floor = 0;
@@ -175,6 +188,15 @@ if (typeof indexedDB !== 'undefined' && typeof localStorage !== 'undefined' && !
 export function fetchJson<T = any>(url: string, opts: FetchOptions): Promise<T | null> {
   const body = opts.body === undefined ? undefined : JSON.stringify(opts.body);
   return cachedIn(opts.lane, body ? `${url} ${body}` : url, opts.ttlMs ?? 7 * DAY, async () => {
+    let target = opts.via ?? url;
+    // The relay failed: the source itself is asked, without counting it as a failed try.
+    const leaveRelay = () => {
+      opts.onViaFailed?.();
+      target = url;
+    };
+    // The source turning the relay away again and again (its shared address over the source's
+    // limit) is a reason to leave it too; once is just the source being busy.
+    let relayRefused = 0;
     for (let attempt = 0; ; attempt++) {
       opts.signal?.throwIfAborted();
       if (isBlocked(opts.lane)) throw new HttpError(429, `${opts.lane} ha pedido una pausa`);
@@ -186,14 +208,33 @@ export function fetchJson<T = any>(url: string, opts: FetchOptions): Promise<T |
       const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
       try {
         res = await fetch(
-          url,
+          target,
           body
             ? { method: 'POST', body, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, signal }
             : { headers: { Accept: 'application/json' }, signal },
         );
+        if (target !== url) {
+          // Not our relay (a host without it answers with its page, a broken relay with a bare
+          // error), or the source keeps turning it away: the source itself, at once.
+          const refused = res.status === 429 || res.status === 503;
+          if (refused) relayRefused++;
+          if (!res.headers.has(PROXY_HEADER) || (!res.ok && res.status !== 404 && !refused) || relayRefused >= 2) {
+            leaveRelay();
+            attempt--;
+            continue;
+          }
+          // Answered from the shared cache: it cost the source nothing, so the next request
+          // does not wait for the source's pace.
+          if (res.headers.get(CACHE_HEADER) === 'hit') lanes[opts.lane].last = 0;
+        }
         if (res.ok) return (await res.json()) as T;
       } catch (e) {
         if (opts.signal?.aborted) throw e;
+        if (target !== url) {
+          leaveRelay();
+          attempt--;
+          continue;
+        }
         if (attempt < 4) {
           await sleep(1000 * 2 ** attempt);
           continue;

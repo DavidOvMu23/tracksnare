@@ -15,7 +15,7 @@ import { isBlocked, requestCounts } from './http';
 import { cleanUrl, matchDeezer } from './platforms';
 import { dz, mb } from './sources';
 import { artistPhoto } from './photo';
-import type { ArtistInfo, Depth, Identity, Platform, PlatformLinks, Progress, Release, ResearchResult, Role, Song, Source } from './types';
+import { bandOnly, type ArtistInfo, type Depth, type Identity, type Platform, type PlatformLinks, type Progress, type Release, type ResearchResult, type Role, type Song, type Source } from './types';
 
 /**
  * Research of one artist, entirely in the browser:
@@ -29,7 +29,8 @@ import type { ArtistInfo, Depth, Identity, Platform, PlatformLinks, Progress, Re
  * Results are emitted progressively so the user can use them before the end.
  */
 
-export const RESULT_VERSION = 30;
+import { RESULT_VERSION } from './version';
+export { RESULT_VERSION };
 
 // Two levels. Quick: caps that keep a big artist within a few minutes. Deep: no caps at all
 // plus a song-by-song Apple Music pass (results come before speed, December 2026).
@@ -370,6 +371,19 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
       if ((e as Error).name === 'AbortError') throw e;
       return false;
     });
+  // Their bands' catalogues, after theirs: the band songs (kept apart, see merge.ts) are confirmed
+  // on Apple Music from them and from their albums' barcodes, never one search per song.
+  const bandNames = uniqueNames(identities.filter((i) => i.kind === 'group').map((i) => i.name));
+  let bandCatalogFailed = false;
+  const bandCatalogTask = appleCatalogTask
+    .then(async () => {
+      if (bandNames.length) appleIndex.add(await appleCatalog(bandNames, signal));
+    })
+    .catch((e) => {
+      if ((e as Error).name === 'AbortError') throw e;
+      bandCatalogFailed = true;
+    });
+  bandCatalogTask.catch(() => {}); // an abort is reported by the main flow
 
   // Apple Music works while MusicBrainz is still searching (separate rate limits): each round
   // checks by barcode the albums of the songs found so far and, in a deep search, searches one by
@@ -429,7 +443,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     if (depth !== 'deep') return;
     // One search per song still missing. Before the end, only songs Deezer has confirmed (their
     // album barcode is already checked, so the search is really needed).
-    missing = missingOnApple().filter((s) => final || deezerOf(s));
+    missing = missingOnApple().filter((s) => (final || deezerOf(s)) && !bandOnly(s));
     const terms = [...new Set(missing.map((s) => `${s.mainArtists[0] ?? artist.name} ${s.baseTitle}`))].filter((t) => !appleDone.terms.has(t));
     for (let i = 0; i < terms.length; i++) {
       appleDone.terms.add(terms[i]);
@@ -446,7 +460,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     // tried in December 2026: it found 1 song of 13.)
     const othersOf = () => {
       const m = new Map<string, string>();
-      for (const s of missingOnApple()) for (const n of s.mainArtists) if (!nameKeys.has(key(n))) m.set(nameId(n), n);
+      for (const s of missingOnApple()) if (!bandOnly(s)) for (const n of s.mainArtists) if (!nameKeys.has(key(n))) m.set(nameId(n), n);
       return m;
     };
     const quick = [...othersOf()].filter(([id]) => !appleDone.artists.has(`top:${id}`));
@@ -848,6 +862,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
   step('verify', 0.97, 'Comprobando en Apple Music…');
   appleFinal = true;
   await appleWorker;
+  await bandCatalogTask;
   await appleRound(true, (m) => step('verify', 0.98, m));
   if (appleOk) checked.push('apple');
   // How many songs on Apple Music each step confirmed (first step that brought the track).
@@ -929,11 +944,11 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     });
     appleByRecording.set(recordingId, toMatch(t, clean, 'apple-only'));
   }
-  if (appleErrors) notes.push('Apple Music no respondió a algunas consultas; puede que falte alguna canción. Vuelve a buscar más tarde para completarla.');
+  if (appleErrors || bandCatalogFailed) notes.push('Apple Music no respondió a algunas consultas; puede que falte alguna canción. Vuelve a buscar más tarde para completarla.');
   rebuild();
   const groups = identities.filter((i) => i.kind === 'group').map((i) => i.name);
   if (buildStats.groupSongsWithoutArtist) {
-    notes.push(`Se han dejado fuera ${buildStats.groupSongsWithoutArtist} canciones de ${groups.join(', ')} en las que no consta que ${artist.name} participe (ser miembro del grupo no significa cantar en todas sus canciones).`);
+    notes.push(`Hay ${buildStats.groupSongsWithoutArtist} canciones de ${groups.join(', ')} en las que no consta que ${artist.name} participe: están aparte, en «Sus grupos» (ser miembro del grupo no significa cantar en todas sus canciones).`);
   }
 
   closeStep('fin');

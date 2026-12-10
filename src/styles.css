@@ -611,3 +611,16 @@ button.artist-chip.add:hover { background: rgba(255, 255, 255, .08); color: var(
 /* Author and licence of the artist photo (Wikimedia Commons requires the credit). */
 .photo-credit { color: var(--fg-3); font-size: 12px; margin-top: 6px; }
 .photo-credit a { color: var(--fg-2); }
+
+/* Playlist wizard: finding another artist to add. */
+.artist-find { margin-bottom: 10px; }
+.artist-find input { min-width: 0; }
+.artist-found { margin-bottom: 4px; }
+.artist-chip .chip-count { color: var(--fg-2); font-weight: 500; font-size: 12.5px; }
+.artist-chip.failed { border-color: rgba(255, 120, 120, .5); }
+
+/* While a page loads on demand (App.tsx): keeps the footer from jumping up. */
+.page-loading { min-height: 100vh; }
+
+/* Home: recently searched by other visitors. */
+.section-hint { margin: -16px 0 24px; color: var(--fg-3); font-size: 15px; }

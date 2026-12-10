@@ -1,0 +1,140 @@
+/**
+ * The whole search (research.ts) on a small made-up artist, with MusicBrainz, Deezer and Apple
+ * Music answered from fixtures: identity and bands, own releases and featurings, the Deezer check,
+ * the Apple Music catalogues, band songs kept apart, and the notes. Timers are faked so the pauses
+ * between Apple Music rounds take no real time.
+ */
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AppleTrack } from '../src/lib/apple';
+
+const ROBE = '11111111-1111-1111-1111-111111111111';
+const BAND = '22222222-2222-2222-2222-222222222222';
+const OTHER = '33333333-3333-3333-3333-333333333333';
+
+const credit = (...names: [string, string, string?][]) => names.map(([id, name, joinphrase]) => ({ name, joinphrase: joinphrase ?? '', artist: { id, name } }));
+const track = (id: string, title: string, length: number, isrc: string, ac: ReturnType<typeof credit>) => ({
+  title,
+  length,
+  'artist-credit': ac,
+  recording: { id, title, length, isrcs: [isrc], 'artist-credit': ac },
+});
+const release = (id: string, title: string, date: string, tracks: ReturnType<typeof track>[], artist = 'Robe') => ({
+  id,
+  title,
+  date,
+  status: 'Official',
+  barcode: '',
+  'artist-credit': [{ name: artist, joinphrase: '' }],
+  'release-group': { id: `rg-${id}`, 'primary-type': 'Album', 'secondary-types': [] },
+  media: [{ tracks }],
+});
+
+// MusicBrainz, by the start of the path the engine asks for.
+const MB: [RegExp, unknown][] = [
+  [new RegExp(`^artist/${ROBE}\\?`), { id: ROBE, name: 'Robe', type: 'Person', aliases: [], relations: [{ 'target-type': 'artist', type: 'member of band', direction: 'forward', artist: { id: BAND, name: 'Extremoduro' } }] }],
+  [new RegExp(`^artist/${BAND}\\?`), { id: BAND, name: 'Extremoduro', relations: [] }],
+  [new RegExp(`^release\\?artist=${ROBE}&`), { 'release-count': 1, releases: [release('r1', 'Mayéutica', '2021-03-12', [track('rec-a', 'Song A', 200_000, 'ESA012100001', credit([ROBE, 'Robe']))])] }],
+  [new RegExp(`^release\\?track_artist=${ROBE}&`), {
+    'release-count': 1,
+    releases: [release('r2', 'Other Album', '2019-05-01', [track('rec-f', 'Guest Song', 180_000, 'ESA011900002', credit([OTHER, 'Someone', ' feat. '], [ROBE, 'Robe']))], 'Someone')],
+  }],
+  [new RegExp(`^release\\?artist=${BAND}&`), {
+    'release-count': 1,
+    releases: [release('r3', 'Band Album', '1996-01-01', [
+      track('rec-b1', 'Band Song 1', 240_000, 'ESA019600003', credit([BAND, 'Extremoduro'])),
+      track('rec-b2', 'Band Song 2', 250_000, 'ESA019600004', credit([BAND, 'Extremoduro'])),
+      track('rec-b3', 'Band Song 3', 260_000, 'ESA019600005', credit([BAND, 'Extremoduro'])),
+    ], 'Extremoduro')],
+  }],
+];
+
+// Deezer, by ISRC: who performs, length and album.
+const DZ: Record<string, { title: string; duration: number; contributors: string[] }> = {
+  ESA012100001: { title: 'Song A', duration: 200, contributors: ['Robe'] },
+  ESA011900002: { title: 'Guest Song', duration: 180, contributors: ['Someone'] },
+  ESA019600003: { title: 'Band Song 1', duration: 240, contributors: ['Extremoduro'] },
+  // Deezer names him on this one: proof that he takes part.
+  ESA019600004: { title: 'Band Song 2', duration: 250, contributors: ['Extremoduro', 'Robe'] },
+  ESA019600005: { title: 'Band Song 3', duration: 260, contributors: ['Extremoduro'] },
+};
+
+let n = 0;
+const apple = (title: string, artist: string, ms: number, album: string): AppleTrack =>
+  ({ wrapperType: 'track', kind: 'song', isStreamable: true, trackName: title, artistName: artist, trackTimeMillis: ms, collectionName: album, collectionId: 900 + n, artistId: 10, releaseDate: '2021-03-12T00:00:00Z', trackViewUrl: `https://music.apple.com/es/album/x/${900 + n}?i=${++n}` }) as AppleTrack;
+
+const appleSearch = vi.fn(async (_term: string) => [] as AppleTrack[]);
+
+vi.mock('../src/lib/sources', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/sources')>()),
+  mb: async (path: string) => MB.find(([re]) => re.test(path))?.[1] ?? (path.startsWith('recording?') ? { 'recording-count': 0, recordings: [] } : { 'release-count': 0, releases: [] }),
+  dz: async (path: string) => {
+    const isrc = path.match(/^track\/isrc:(\w+)/)?.[1];
+    const d = isrc && DZ[isrc];
+    if (d) return { id: Number(isrc!.slice(-3)), title: d.title, duration: d.duration, release_date: '2021-03-12', album: { id: 1, title: 'x' }, contributors: d.contributors.map((name) => ({ name, role: 'Main' })) };
+    return path.startsWith('search') ? { data: [] } : null;
+  },
+}));
+vi.mock('../src/lib/extra-sources', async (orig) => ({ ...(await orig<typeof import('../src/lib/extra-sources')>()), apiStatus: async () => ({ genius: false, discogs: false }) }));
+vi.mock('../src/lib/photo', () => ({ artistPhoto: async () => undefined }));
+vi.mock('../src/lib/apple', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/apple')>()),
+  appleCatalog: async (names: string[]) =>
+    names.includes('Robe')
+      ? [apple('Song A', 'Robe', 200_000, 'Mayéutica'), apple('Guest Song (feat. Robe)', 'Someone', 180_000, 'Other Album')]
+      : names.includes('Extremoduro')
+        ? [apple('Band Song 1', 'Extremoduro', 240_000, 'Band Album'), apple('Band Song 2', 'Extremoduro', 250_000, 'Band Album')]
+        : [],
+  appleByUpc: async () => [],
+  appleArtistSongs: async () => [],
+  appleSearch,
+  deadAppleLinks: async () => new Set<string>(),
+  appleTags: async () => new Map(),
+}));
+
+const { research, RESULT_VERSION } = await import('../src/lib/research');
+const { applyFilters, DEFAULT_FILTERS } = await import('../src/lib/filters');
+
+/** Runs the search, moving the fake clock on until it ends. */
+async function run() {
+  const partials: number[] = [];
+  let done = false;
+  const p = research(ROBE, { depth: 'deep', onProgress: () => {}, onPartial: (r) => partials.push(r.songs.length) }).finally(() => (done = true));
+  for (let i = 0; i < 400 && !done; i++) await vi.advanceTimersByTimeAsync(500);
+  return { result: await p, partials };
+}
+
+describe('the whole search', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('finds their songs and featurings, confirmed on Apple Music', async () => {
+    const { result, partials } = await run();
+    const byTitle = Object.fromEntries(result.songs.map((s) => [s.title, s]));
+    expect(result.version).toBe(RESULT_VERSION);
+    expect(result.finishedAt).toBeDefined();
+    expect(partials.length).toBeGreaterThan(0);
+    expect(byTitle['Song A'].roles).toEqual(['main']);
+    expect(byTitle['Song A'].apple?.album).toBe('Mayéutica');
+    expect(byTitle['Guest Song'].roles).toEqual(['featured']);
+    expect(byTitle['Guest Song'].apple).toBeDefined();
+    expect(result.checked).toContain('apple');
+  });
+
+  it('keeps band songs with no proof apart, and never searches them one by one', async () => {
+    const { result } = await run();
+    const byTitle = Object.fromEntries(result.songs.map((s) => [s.title, s]));
+    // Deezer names him: his song too.
+    expect(byTitle['Band Song 2'].roles).toEqual(expect.arrayContaining(['featured', 'group']));
+    // No proof: a band song, confirmed through the band's Apple Music catalogue.
+    expect(byTitle['Band Song 1'].roles).toEqual(['band']);
+    expect(byTitle['Band Song 1'].apple).toBeDefined();
+    expect(byTitle['Band Song 3'].roles).toEqual(['band']);
+    expect(appleSearch.mock.calls.map(([term]) => term).filter((t) => /Band Song/.test(t))).toEqual([]);
+
+    const shown = applyFilters(result.songs, DEFAULT_FILTERS).map((s) => s.title).sort();
+    expect(shown).toEqual(['Band Song 2', 'Guest Song', 'Song A']);
+    expect(applyFilters(result.songs, { ...DEFAULT_FILTERS, view: 'band' }).map((s) => s.title).sort()).toEqual(['Band Song 1', 'Band Song 3']);
+    expect(result.notes.some((x) => x.startsWith('Hay 2 canciones de Extremoduro'))).toBe(true);
+  });
+});

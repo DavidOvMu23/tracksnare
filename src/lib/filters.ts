@@ -3,7 +3,7 @@ import { fold } from './normalize';
 import type { Confidence, Platform, Role, Song } from './types';
 
 /** The simple view the user picks with one tap. */
-export type View = 'all' | 'main' | 'featured' | 'production' | 'writing' | 'more';
+export type View = 'all' | 'main' | 'featured' | 'production' | 'writing' | 'more' | 'band';
 
 export const VIEWS: { id: View; label: string; roles: Role[]; hint: string }[] = [
   { id: 'all', label: 'Todo', roles: ['main', 'featured', 'vocals', 'group', 'production', 'writing', 'remix', 'engineering', 'instrument'], hint: 'Todas sus contribuciones' },
@@ -12,6 +12,8 @@ export const VIEWS: { id: View; label: string; roles: Role[]; hint: string }[] =
   { id: 'production', label: 'Producción', roles: ['production'], hint: 'Canciones que produjo' },
   { id: 'writing', label: 'Composición', roles: ['writing'], hint: 'Canciones que escribió o compuso' },
   { id: 'more', label: 'Otros créditos', roles: ['group', 'remix', 'engineering', 'instrument'], hint: 'Solo mezcla, instrumentos, remixes o con su grupo' },
+  // Not in "All": a band's song with no proof the artist is on it is only shown when asked for.
+  { id: 'band', label: 'Sus grupos', roles: ['band'], hint: 'Canciones de sus grupos en las que no consta que participe' },
 ];
 
 export type Sort = 'newest' | 'oldest' | 'title';

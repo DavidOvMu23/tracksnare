@@ -421,11 +421,23 @@ export function buildSongs({ observations, deezer, deezerByRecording, appleByRec
     for (const c of finalCredits) if (c.evidence.every((e) => e.scope !== 'track') && c.confidence === 'high') c.confidence = 'medium';
     finalCredits.sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
     // Being a member of a group does not mean singing on every one of its songs: a group
-    // song counts only with evidence that the artist personally takes part in it.
+    // song counts as theirs only with evidence that the artist personally takes part in it.
+    // Without it, a song they also produced or wrote stays under that credit; one with nothing
+    // else becomes a "band song" (role `band`), kept apart: never in "All" nor in a playlist
+    // unless the visitor asks for their bands' songs.
     const takesPart = finalCredits.some((c) => c.role === 'main' || c.role === 'featured' || c.role === 'vocals' || c.role === 'instrument');
     if (!takesPart && finalCredits.some((c) => c.role === 'group')) {
-      for (let i = finalCredits.length - 1; i >= 0; i--) if (finalCredits[i].role === 'group') finalCredits.splice(i, 1);
-      if (!finalCredits.length && stats) stats.groupSongsWithoutArtist++;
+      const others = finalCredits.filter((c) => c.role !== 'group');
+      if (others.length) {
+        finalCredits.splice(0, finalCredits.length, ...others);
+      } else {
+        for (const c of finalCredits) {
+          c.role = 'band';
+          c.label = 'Canción de su grupo';
+          c.confidence = 'low';
+        }
+        if (stats) stats.groupSongsWithoutArtist++;
+      }
     }
     if (!finalCredits.length) continue;
 

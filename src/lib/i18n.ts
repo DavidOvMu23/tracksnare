@@ -136,8 +136,21 @@ const es = {
     28: 'recuperar colaboraciones en discos de otros artistas que la versión anterior no encontraba en Apple Music',
     29: 'quitar de «Composición» y «Producción» las versiones que otros grupos hacen de sus canciones (covers)',
     30: 'quitar canciones de otros que solo usan un trozo (sample) de una canción suya',
+    31: 'ver aparte, en «Sus grupos», las canciones de sus grupos en las que no consta que participe',
   } as Record<number, string>,
   depthQuick: 'Rápida',
+  ago: (ms: number) => agoEs(ms),
+  sharedNote: (ago: string) => `búsqueda de otro visitante, ${ago}`,
+  sharedNoteHint: 'Otro visitante ya buscó a este artista y su resultado se ha usado para que no tengas que esperar. «Volver a buscar» hace una búsqueda nueva.',
+  offerTitle: 'Ya hay una búsqueda de este artista',
+  offerLead: (ago: string, depth: string, n: number) => `Otro visitante lo buscó ${ago} (búsqueda ${depth.toLowerCase()}, ${n === 1 ? '1 canción' : `${n} canciones`}). Tiene más de una semana, así que puede faltar lo último que haya publicado.`,
+  offerUse: 'Usar esa búsqueda',
+  offerInstant: 'Al instante',
+  offerUseD: 'Ves sus canciones ya. Puedes volver a buscar cuando quieras.',
+  offerNew: 'Hacer una búsqueda nueva',
+  offerNewD: 'Con lo último publicado. Puede tardar unos minutos.',
+  recentlySearched: 'Buscados recientemente',
+  recentlySearchedHint: 'Búsquedas que otros visitantes han terminado: se abren al instante.',
   depthDeep: 'A fondo',
   depthQuickHint: 'Con topes para acabar en unos minutos. Puede dejarse canciones de artistas con mucha música.',
   depthDeepHint: 'Sin topes: revisa cada fuente entera. Con artistas grandes puede tardar bastante la primera vez.',
@@ -182,12 +195,14 @@ const es = {
   viewProduction: 'Producción',
   viewWriting: 'Composición',
   viewMore: 'Otros créditos',
+  viewBand: 'Sus grupos',
   hintAll: 'Todas sus contribuciones',
   hintMain: 'Canciones donde es artista principal',
   hintFeatured: 'Featurings y voces en canciones de otros',
   hintProduction: 'Canciones que produjo',
   hintWriting: 'Canciones que escribió o compuso',
   hintMore: 'Canciones en las que solo mezcló, tocó un instrumento, hizo un remix o aparece con su grupo',
+  hintBand: 'Canciones de sus grupos en las que no consta que participe: no cuentan como suyas',
   // Song row / sheet
   confTitle: { high: 'Confirmado oficialmente', medium: 'Dato fiable de una base de datos', low: 'Dato indirecto: revisar' } as Record<Confidence, string>,
   confLabel: { high: 'Confirmado', medium: 'Según una fuente', low: 'Dato indirecto' } as Record<Confidence, string>,
@@ -239,6 +254,8 @@ const es = {
   choiceWritingD: 'Lo que escribió',
   choiceMore: 'Otros créditos',
   choiceMoreD: 'Solo mezcla, instrumentos, remixes o con su grupo',
+  choiceBand: 'Canciones de sus grupos',
+  choiceBandD: (groups: string) => `El resto de canciones de ${groups}, aunque no conste que participe`,
   includeVersions: 'Incluir directos y remixes',
   name: 'Nombre',
   everything: 'todo',
@@ -250,7 +267,11 @@ const es = {
   faithfulUse: 'Usar esa selección',
   artistsInPlaylist: 'Artistas de la playlist',
   addArtist: 'Añadir otro artista',
-  addArtistHint: 'Aparecen los artistas que ya has buscado. Sus canciones se juntan con estas, con las mismas opciones, y las que estén en las dos búsquedas entran una sola vez. Para añadir otro, búscalo primero.',
+  addArtistHint: 'Busca cualquier artista o elige uno que ya hayas buscado. Sus canciones se juntan con estas, con las mismas opciones, y las que estén en las dos búsquedas entran una sola vez.',
+  findArtist: 'Buscar un artista…',
+  artistSearching: 'Buscando las canciones de los artistas añadidos. Van entrando según se confirman; podrás seguir cuando termine. Si cierras esta ventana, la búsqueda se para.',
+  artistSearchFailed: 'No se pudo completar la búsqueda de este artista. Quítalo y vuelve a añadirlo para intentarlo de nuevo.',
+  artistSearchFailedShort: 'error',
   next: 'Siguiente',
   createIn: (p: string) => `Crear en ${p}`,
   whereTo: '¿Dónde la quieres?',
@@ -292,6 +313,7 @@ const es = {
     instrument: 'Instrumentos',
     remix: 'Remix',
     group: 'Grupo',
+    band: 'Su grupo',
   } as Record<Role, string>,
   language: 'Idioma',
   notAffiliated: 'Avances de 30 s por cortesía de iTunes. Apple y Apple Music son marcas de Apple Inc., registradas en EE. UU. y otros países. Tracksnare no está afiliado a Apple, Deezer, Genius ni Soundiiz.',
@@ -387,8 +409,21 @@ const en: Dict = {
     28: "recover collaborations on other artists' records that the previous version missed on Apple Music",
     29: 'remove from “Writing” and “Production” the versions other acts record of their songs (covers)',
     30: "remove other people's songs that only use a piece (sample) of one of theirs",
+    31: "see apart, under “Their bands”, their bands' songs with no evidence that they are on them",
   },
   depthQuick: 'Quick',
+  ago: (ms) => agoEn(ms),
+  sharedNote: (ago) => `another visitor's search, ${ago}`,
+  sharedNoteHint: "Another visitor already searched this artist, and their result is used so you don't have to wait. “Search again” makes a new search.",
+  offerTitle: 'This artist has already been searched',
+  offerLead: (ago, depth, n) => `Another visitor searched them ${ago} (${depth.toLowerCase()} search, ${n === 1 ? '1 song' : `${n} songs`}). It is over a week old, so their latest releases may be missing.`,
+  offerUse: 'Use that search',
+  offerInstant: 'Instant',
+  offerUseD: 'See their songs now. You can search again whenever you like.',
+  offerNew: 'Make a new search',
+  offerNewD: 'With their latest releases. It can take a few minutes.',
+  recentlySearched: 'Recently searched',
+  recentlySearchedHint: 'Searches other visitors have finished: they open instantly.',
   depthDeep: 'In depth',
   depthQuickHint: 'Capped to finish in a few minutes. It may miss songs of artists with a lot of music.',
   depthDeepHint: 'No caps: goes through every source in full. Big artists can take a while the first time.',
@@ -432,12 +467,14 @@ const en: Dict = {
   viewProduction: 'Production',
   viewWriting: 'Songwriting',
   viewMore: 'Other credits',
+  viewBand: 'Their bands',
   hintAll: 'All their contributions',
   hintMain: 'Songs where they are the lead artist',
   hintFeatured: 'Features and vocals on other artists’ songs',
   hintProduction: 'Songs they produced',
   hintWriting: 'Songs they wrote or composed',
   hintMore: 'Songs where they only mixed, played an instrument, remixed or appear with their group',
+  hintBand: "Songs by their bands with no evidence that they are on them: not counted as theirs",
   confTitle: { high: 'Officially confirmed', medium: 'Reliable data from a database', low: 'Indirect data: double-check' },
   confLabel: { high: 'Confirmed', medium: 'From one source', low: 'Indirect' },
   confWhy: {
@@ -486,6 +523,8 @@ const en: Dict = {
   choiceWritingD: 'What they wrote',
   choiceMore: 'Other credits',
   choiceMoreD: 'Only mixing, instruments, remixes or with their group',
+  choiceBand: "Their bands' songs",
+  choiceBandD: (groups) => `The rest of the songs by ${groups}, even with no evidence that they are on them`,
   includeVersions: 'Include live versions and remixes',
   name: 'Name',
   everything: 'everything',
@@ -497,7 +536,11 @@ const en: Dict = {
   faithfulUse: 'Use that pick',
   artistsInPlaylist: 'Artists in the playlist',
   addArtist: 'Add another artist',
-  addArtistHint: 'Artists you have already searched appear here. Their songs join these, with the same choices, and songs in both searches go in once. To add another, search for them first.',
+  addArtistHint: 'Search for any artist or pick one you have already searched. Their songs join these, with the same choices, and songs in both searches go in once.',
+  findArtist: 'Search for an artist…',
+  artistSearching: 'Finding the songs of the added artists. They join as they are confirmed; you can go on when it finishes. Closing this window stops the search.',
+  artistSearchFailed: 'The search for this artist could not finish. Remove it and add it again to retry.',
+  artistSearchFailedShort: 'error',
   next: 'Next',
   createIn: (p) => `Create on ${p}`,
   whereTo: 'Where do you want it?',
@@ -538,6 +581,7 @@ const en: Dict = {
     instrument: 'Instruments',
     remix: 'Remix',
     group: 'Group',
+    band: 'Their band',
   },
   language: 'Language',
   notAffiliated: '30-second previews courtesy of iTunes. Apple and Apple Music are trademarks of Apple Inc., registered in the U.S. and other countries. Tracksnare is not affiliated with Apple, Deezer, Genius or Soundiiz.',
@@ -549,6 +593,24 @@ const en: Dict = {
   discogsNotice: "This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.",
   cropped: 'cropped',
 };
+
+/** "hace 3 días" / "3 days ago". */
+const agoParts = (ms: number) => {
+  const m = Math.max(0, Math.round(ms / 60000));
+  if (m < 60) return { n: Math.max(1, m), u: 0 };
+  const h = Math.round(m / 60);
+  if (h < 24) return { n: h, u: 1 };
+  const d = Math.round(h / 24);
+  return d < 60 ? { n: d, u: 2 } : { n: Math.round(d / 30), u: 3 };
+};
+function agoEs(ms: number) {
+  const { n: x, u } = agoParts(ms);
+  return `hace ${n(x, ['minuto', 'hora', 'día', 'mes'][u], ['minutos', 'horas', 'días', 'meses'][u])}`;
+}
+function agoEn(ms: number) {
+  const { n: x, u } = agoParts(ms);
+  return `${x} ${['minute', 'hour', 'day', 'month'][u]}${x === 1 ? '' : 's'} ago`;
+}
 
 const DICTS: Record<Lang, Dict> = { es, en };
 
@@ -579,6 +641,7 @@ const EXACT: Record<string, string> = {
   'Artista principal': 'Lead artist',
   Featuring: 'Featuring',
   'Participa en la canción': 'Performs on the song',
+  'Canción de su grupo': 'Song by their band',
   Coros: 'Backing vocals',
   'Voz principal': 'Lead vocals',
   'Voces adicionales': 'Additional vocals',
@@ -687,6 +750,10 @@ const PATTERNS: [RegExp, (...m: string[]) => string][] = [
   [/^Hay (\d+) créditos de álbum completo; se revisaron (\d+)\.$/, (_, a, b) => `There are ${a} whole-album credits; ${b} were checked.`],
   [/^De (\d+) composiciones para otros artistas se revisaron (\d+)\.$/, (_, a, b) => `Of ${a} songs written for other artists, ${b} were checked.`],
   [/^Se comprobaron en Deezer las primeras (\d+) grabaciones con ISRC\.$/, (_, a) => `The first ${a} recordings with an ISRC were checked on Deezer.`],
+  [
+    /^Hay (\d+) canciones de (.+) en las que no consta que (.+) participe: están aparte, en «Sus grupos» \(ser miembro del grupo no significa cantar en todas sus canciones\)\.$/,
+    (_, a, g, who) => `${a} songs by ${g} have no evidence that ${who} performs on them: they are apart, under “Their bands” (being in a group does not mean singing on every song).`,
+  ],
   [
     /^Se han dejado fuera (\d+) canciones de (.+) en las que no consta que (.+) participe \(ser miembro del grupo no significa cantar en todas sus canciones\)\.$/,
     (_, a, g, who) => `${a} songs by ${g} were left out because there is no evidence that ${who} performs on them (being in a group does not mean singing on every song).`,

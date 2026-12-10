@@ -8,7 +8,8 @@ export type Role =
   | 'engineering' // mixing, recording, mastering
   | 'instrument' // instruments, programming
   | 'remix' // remix
-  | 'group'; // as a member of a band
+  | 'group' // as a member of a band, with proof they take part in the song
+  | 'band'; // a song by their band with no proof they are on it (shown apart, opt-in)
 
 export type Confidence = 'high' | 'medium' | 'low';
 export type Source = 'musicbrainz' | 'deezer' | 'discogs' | 'genius' | 'apple';
@@ -180,6 +181,8 @@ export interface ResearchResult {
   cleanChecked?: boolean;
   /** Songs with only a Genius/MusicBrainz link to Apple Music were turned into the exact track (or not counted). */
   linksResolved?: boolean;
+  /** Taken from another visitor's shared search (when it finished there); never uploaded again. */
+  sharedFrom?: number;
   version: number;
 }
 
@@ -191,7 +194,10 @@ export interface Progress {
   songs: number;
 }
 
-export const ROLE_ORDER: Role[] = ['main', 'featured', 'vocals', 'group', 'production', 'writing', 'remix', 'engineering', 'instrument'];
+export const ROLE_ORDER: Role[] = ['main', 'featured', 'vocals', 'group', 'production', 'writing', 'remix', 'engineering', 'instrument', 'band'];
+
+/** Only a song by one of their bands, with no proof the artist is on it (kept apart, opt-in). */
+export const bandOnly = (s: { roles: Role[] }) => s.roles.length > 0 && s.roles.every((r) => r === 'band');
 
 /** Roles where the artist's voice/performance is on the record. */
 export const PERFORMING: Role[] = ['main', 'featured', 'vocals', 'group'];

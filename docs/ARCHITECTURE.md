@@ -20,7 +20,39 @@ Browser (visitor)                                         Cloudflare Pages
  (1 req/s)       (JSONP)      (~20 req/min)    Wikimedia Commons
 ```
 
-The search runs in the visitor's browser, so every visitor uses their own quota of the public APIs. Only the sources that need a private token go through the proxy, which allows a fixed list of read-only paths, caches answers at the edge, and only answers Tracksnare's own pages (`functions/api/[[path]].ts`), so the tokens are not an open relay. The proxy also serves Apple Music's most-played chart (Apple's feed has no CORS headers) for the home page.
+The search runs in the visitor's browser, so every visitor uses their own quota of the public APIs. The sources that need a private token go through the proxy, which allows a fixed list of read-only paths, caches answers at the edge, and only answers Tracksnare's own pages (`functions/api/[[path]].ts`), so the tokens are not an open relay. The proxy also serves Apple Music's most-played chart (Apple's feed has no CORS headers) for the home page.
+
+### MusicBrainz through the proxy
+
+MusicBrainz allows one request per second, so a big artist's first search spends most of its time waiting for it. Its answers therefore go through the proxy too (`/api/musicbrainz/...`, a fixed list of read-only paths), where Cloudflare keeps them for a day and shares them between visitors:
+
+- An answer from that cache costs MusicBrainz nothing, so the browser does not wait its one second before the next request (`x-tracksnare-cache: hit`).
+- The browser's own cache (IndexedDB) keeps the source's URL as its key, so saved answers stay valid whichever way they came.
+- **Fallback:** the browser asks MusicBrainz directly for the rest of the visit when the proxy is missing (a host without it, such as `vite preview`), fails, or is turned away twice in a row by MusicBrainz (its shared address over the limit). One "busy" answer is just retried, after the pause MusicBrainz asks for.
+- "Search again" adds `fresh=1`: the proxy skips its cache and refreshes it.
+- Suggestions while typing go directly (one hop less).
+- Cost: Cloudflare's free plan allows 100,000 function requests a day. Past that the proxy fails and every visitor falls back to MusicBrainz directly, so it never costs money.
+
+### Shared searches (`lib/shared.ts`, `server/shared.ts`)
+
+A finished search is uploaded (`POST /api/shared/result/<mbid>`) and kept in Cloudflare KV (binding `SHARED`). Whoever opens that artist later without a saved search of their own gets it:
+
+- under a week old: used at once (the page says it is another visitor's search, and "Search again" makes a new one);
+- older: offered, with the choice of making a new search;
+- a saved search of their own that is over a week old is replaced by a shared one from this week instead of being redone.
+
+The home page lists the last searches (`GET /api/shared/recent`), and the playlist wizard uses a shared search from this week before searching an artist itself.
+
+Anyone can upload, so nothing uploaded is trusted:
+
+- `sanitizeResult` rebuilds the result field by field: known fields only, bounded text and lists, known roles and sources, and links only over https to known services. It runs on the server before saving and again in the browser after downloading.
+- The artist must exist on MusicBrainz, whose name and details replace the uploader's; the time it finished is the server's.
+- Each address may upload 30 a day (counted under a daily hash of the address, deleted after 2 days).
+- A shared search is only replaced by a better one (`replaces`): a newer engine, a deep search over a quick one, and otherwise a newer one at most every 6 hours. A quick search never replaces a deep one under a week old.
+- Deezer's and Discogs' data are not shared (their terms): the Deezer link and copies and every Discogs credit are left out.
+- A shared search expires 90 days after it was last replaced (KV `expirationTtl`), and the recent list drops what is older, so the free 1 GB never fills up.
+
+What cannot be checked is whether the songs are real: someone could still upload a made-up search of an artist nobody had shared yet. It shows as "another visitor's search", and "Search again" replaces it.
 
 ## The search (`src/lib/research.ts`)
 
@@ -68,7 +100,7 @@ Other rules:
 
 - **Lead or featured:** the official title ("feat.") decides; otherwise the best-supported credit.
 - **Confidence** per source: Deezer and Apple 3, MusicBrainz/Discogs/Genius 2.
-- **Bands:** being a member is not proof. A band's song only counts when a source puts the artist on it.
+- **Bands:** being a member is not proof. A band's song only counts as theirs when a source puts the artist on it. The rest become **band songs** (role `band`, low confidence): listed apart under *Their bands*, never in *All*, in the counts or in a playlist unless the visitor picks *Their bands' songs*. They are confirmed on Apple Music through the band's own catalogue and their albums' barcodes, never with one search per song, so they add little time to a search.
 - **Videos** (`video: true` on MusicBrainz) and **iTunes-only tracks** (`isStreamable: false`) are dropped.
 - **Date:** the earliest of the official records and the Deezer copy. Then, in this order of fallback:
   - Apple Music's date, of the track's album rather than of the track: on a record of leaks each track carries the day it leaked ("Luh Leakyz Vol. 1", out in October 2026, has songs dated 2020 to 2026);
@@ -134,4 +166,5 @@ UI texts live in `es` and `en` dictionaries with the same keys. The engine write
 - React 19 + Vite + TypeScript.
 - 3D scenes with three.js, loaded separately (`components/Stage.tsx`, `three/`): a wave of light points on the home page, and the artist's photo with their covers orbiting on the artist page.
 - Motion with GSAP (`lib/motion.ts`), respecting `prefers-reduced-motion`. Each element's entrance plays once, with CSS transitions on `transform` paused while it runs.
+- Pages load on demand (`React.lazy`): the home page loads neither the search engine nor the other pages; the artist page fetches the song sheet and the playlist wizard a moment after it shows. `RESULT_VERSION` lives in `lib/version.ts` so the home page does not pull in `research.ts`.
 - Pages (hash routes in `App.tsx`): home, artist (`#/artista/<mbid>`), legal notice (`#/legal`), licenses (`#/licencias`, read from `third-party-licenses.json`, made by the build) and photo credits (`#/fotos`).

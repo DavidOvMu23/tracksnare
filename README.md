@@ -23,10 +23,12 @@ Streaming apps show an artist's own releases and a handful of "appears on" recor
 - **Only songs you can actually play:** every song in the list is matched to its exact Apple Music track. Nothing that Apple Music does not have is shown.
 - **No invented collaborations:** a song is only listed when a source credits the artist. Being a member of a band is not enough; there has to be proof they are on that song.
 - **Playlists in one click:** choose which songs (their own, collaborations, productions…), the order (date, title, album, artist, duration or shuffle) and the name. You get a CSV in Soundiiz's own format, split into parts of 200 songs (Soundiiz's free limit).
-- **Several artists in one playlist:** for example a singer and their band. Songs found in both searches go in once.
+- **Their bands' songs, kept apart:** the rest of their bands' songs (no proof they are on them) are listed under *Their bands*, never mixed with theirs, and go into a playlist only if you ask for them.
+- **Several artists in one playlist:** for example a singer and their band. Search for any artist from the playlist wizard; songs found in both searches go in once.
 - **Originals first:** when Apple Music has an explicit original and a clean version, the playlist gets the original. The clean one is only used when it is the only one.
 - **Two search levels:** *Deep* (no limits, every song checked one by one; big artists can take tens of minutes the first time) and *Quick*. First results appear within seconds in both.
 - **Saved and resumable:** results are kept in your browser and reopen instantly. Searches are refreshed after 7 days.
+- **Shared searches:** a finished search is shared, so the next visitor who opens that artist gets it at once (if it is over a week old, they choose: use it or search anew). The home page lists the artists searched recently.
 - **30-second previews:** play a song from its sheet, next to the official Apple Music badge (previews courtesy of iTunes).
 - **Artist photos** from Wikimedia Commons, each with its author and license (listed on the site's *Photo credits* page).
 - **What's trending:** the home page suggests the artists of Apple Music's most-played chart.
@@ -50,7 +52,7 @@ artist ──► identity (aliases, real name, bands)                MusicBrainz
 
 | Source | Used for | Key needed |
 |---|---|---|
-| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) | Identity, discography, credits (1 request/second) | No |
+| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) | Identity, discography, credits (1 request/second; through the proxy's shared cache) | No |
 | [Deezer API](https://developers.deezer.com/api) | Confirming songs and performers, ISRCs, lengths (data only: no covers, previews or photos) | No |
 | [iTunes Search API](https://performance-partners.apple.com/search-api) | The exact Apple Music track, its official names, cover and 30-second preview | No |
 | [Cover Art Archive](https://coverartarchive.org) | Album covers when Apple Music has none | No |

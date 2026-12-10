@@ -1,12 +1,22 @@
-import { fetchJson, fetchJsonp } from './http';
+import { fetchJson, fetchJsonp, wantsFresh } from './http';
 
 /** Thin, typed wrappers around the free public APIs used by the app. */
 
 const MB = 'https://musicbrainz.org/ws/2';
 const DZ = 'https://api.deezer.com';
 
-export const mb = <T = any>(path: string, signal?: AbortSignal, ttlMs?: number, urgent?: boolean) =>
-  fetchJson<T>(`${MB}/${path}${path.includes('?') ? '&' : '?'}fmt=json`, { lane: 'musicbrainz', signal, ttlMs, urgent });
+/**
+ * MusicBrainz goes through our relay (/api/musicbrainz), whose answers Cloudflare keeps for a
+ * day and shares between visitors: an artist someone searched today comes back at once, without
+ * MusicBrainz's one-request-a-second pace. If the relay fails once, MusicBrainz is asked directly
+ * for the rest of the visit. Suggestions while typing go directly (one hop less).
+ */
+let relay = typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
+export const mb = <T = any>(path: string, signal?: AbortSignal, ttlMs?: number, urgent?: boolean) => {
+  const query = `${path}${path.includes('?') ? '&' : '?'}fmt=json`;
+  const via = relay && !urgent ? `/api/musicbrainz/${query}${wantsFresh() ? '&fresh=1' : ''}` : undefined;
+  return fetchJson<T>(`${MB}/${query}`, { lane: 'musicbrainz', signal, ttlMs, urgent, via, onViaFailed: () => (relay = false) });
+};
 
 export const dz = <T = any>(path: string, signal?: AbortSignal, ttlMs?: number, urgent?: boolean) =>
   fetchJsonp<T>(`${DZ}/${path}`, { lane: 'deezer', signal, ttlMs, urgent });

@@ -12,6 +12,9 @@ import { useT } from '../lib/i18n';
 import { Avatar } from '../components/Cover';
 import SearchBox from '../components/SearchBox';
 import { deleteResult, forgetArtist, recentArtists, savedArtists, type RecentArtist } from '../lib/store';
+import { recentShared } from '../lib/sharedClient';
+import type { SharedSummary } from '../lib/shared';
+import { rememberPreview } from '../lib/preview';
 
 const EXAMPLES = ['Bad Bunny', 'Rosalía', 'Mac Miller', 'Pharrell Williams', 'Max Martin'];
 
@@ -40,11 +43,28 @@ export default function Home() {
     });
     return () => ctrl.abort();
   }, []);
+  // What other visitors searched lately (shared searches, server/shared.ts): open at once.
+  const [others, setOthers] = useState<(SharedSummary & { image?: string; credit?: string })[]>([]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    recentShared(ctrl.signal).then((list) => {
+      if (ctrl.signal.aborted || !list.length) return;
+      setOthers(list);
+      photosByMbids(
+        list.map((x) => x.mbid),
+        (mbid, ph) => !ctrl.signal.aborted && setOthers((l) => l.map((x) => (x.mbid === mbid ? { ...x, image: ph.url, credit: ph.credit } : x))),
+        ctrl.signal,
+      ).catch(() => {});
+    });
+    return () => ctrl.abort();
+  }, []);
+  // The visitor's own artists are already in their list above.
+  const othersShown = others.filter((x) => !recent.some((r) => r.mbid === x.mbid)).slice(0, 12);
   const t = useT();
   const scope = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useSplitReveal(title, [t.heroTitle]);
-  useScrollReveal(scope, [recent.length]);
+  useScrollReveal(scope, [recent.length, othersShown.length]);
   const [example, setExample] = useState<{ q: string; at: number }>();
   // The strip: the most played artists this week on Apple Music (Apple's public chart, through
   // our proxy), with their Wikimedia Commons photo, found on Wikidata by their Apple Music artist ID (or, failing that, as the only musician with that exact name).
@@ -145,6 +165,36 @@ export default function Home() {
                   <div className="card-text">
                     <div className="name">{a.name}</div>
                     {a.songs != null && <div className="meta">{t.nSongs(a.songs)}</div>}
+                  </div>
+                  <span className="card-glare" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {othersShown.length > 0 && (
+          <section>
+            <div className="section-head reveal">
+              <h2>{t.recentlySearched}</h2>
+              <span className="count">{String(othersShown.length).padStart(2, '0')}</span>
+            </div>
+            <p className="section-hint reveal">{t.recentlySearchedHint}</p>
+            <div className="recent-grid">
+              {othersShown.map((a) => (
+                <a
+                  key={a.mbid}
+                  className="card reveal"
+                  href={`#/artista/${a.mbid}`}
+                  onClick={() => rememberPreview(a.mbid, { name: a.name, image: a.image, credit: a.credit })}
+                  onPointerMove={tilt}
+                  onPointerLeave={untilt}
+                >
+                  <Avatar name={a.name} src={a.image} className="card-photo" title={a.credit && `Photo: ${a.credit} (Wikimedia Commons)`} />
+                  <div className="card-text">
+                    <div className="name">{a.name}</div>
+                    <div className="meta">{t.nSongs(a.songs)} · {a.depth === 'quick' ? t.depthQuick : t.depthDeep}</div>
+                    <div className="meta">{t.ago(Date.now() - a.finishedAt)}</div>
                   </div>
                   <span className="card-glare" aria-hidden="true" />
                 </a>

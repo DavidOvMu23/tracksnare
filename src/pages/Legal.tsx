@@ -4,7 +4,7 @@ import { useLang } from '../lib/i18n';
 
 const OWNER = 'David O';
 const EMAIL = 'hello@dev-id.dev';
-const UPDATED = '2026-12-09';
+const UPDATED = '2026-12-10';
 
 const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
 const ext = (href: string, label: string) => <a href={href} target="_blank" rel="noreferrer">{label}</a>;
@@ -28,11 +28,12 @@ function Es() {
       <h2>Quién está detrás</h2>
       <p>Tracksnare es un proyecto personal, gratuito y de código abierto, sin ánimo de lucro, sin publicidad y sin cuentas de usuario. Responsable: {OWNER}. Contacto: {mail}.</p>
       <h2>Qué datos se tratan</h2>
-      <p>Tracksnare no tiene base de datos ni guarda datos personales en ningún servidor propio. Tus búsquedas, sus resultados, tus preferencias (idioma, nivel de búsqueda, orden de la playlist, artistas recientes) y qué foto corresponde a cada artista se guardan solo en tu navegador (localStorage e IndexedDB) y puedes borrarlos cuando quieras desde los ajustes del navegador. No se usan cookies ni herramientas de analítica.</p>
+      <p>Tracksnare no guarda datos personales en ningún servidor propio. Tus preferencias (idioma, nivel de búsqueda, orden de la playlist, artistas recientes) y qué foto corresponde a cada artista se guardan solo en tu navegador (localStorage e IndexedDB) y puedes borrarlos cuando quieras desde los ajustes del navegador. No se usan cookies ni herramientas de analítica.</p>
+      <p>Búsquedas compartidas: cuando terminas de buscar a un artista, el resultado (solo datos musicales: canciones, créditos, discos y enlaces, sin nada sobre ti) se guarda en el servidor de Tracksnare en Cloudflare para que el siguiente visitante lo vea al instante, y el artista aparece en la lista pública «Buscados recientemente», sin decir quién lo buscó. Cada búsqueda compartida se borra a los 90 días de su última actualización. Para limitar abusos se cuentan las subidas de cada dirección IP durante un día, con la IP cifrada de forma irreversible (hash) y borrada a los 2 días.</p>
       <h2>Servicios con los que habla tu navegador</h2>
       <p>Para encontrar canciones, tu navegador consulta directamente a estos servicios, que reciben tu dirección IP y el artista o la canción buscados, como en cualquier web que los use:</p>
       {services}
-      <p>Las consultas a Genius y Discogs, y la lista de artistas del momento de Apple Music, pasan por un pequeño servidor de Tracksnare en Cloudflare, que añade las claves de acceso y guarda en caché las respuestas públicas (datos de canciones y artistas). No guarda registros propios de quién consulta. La web está alojada en Cloudflare Pages.</p>
+      <p>Las consultas a MusicBrainz, Genius y Discogs, y la lista de artistas del momento de Apple Music, pasan por un pequeño servidor de Tracksnare en Cloudflare, que añade las claves de acceso y guarda en caché las respuestas públicas (datos de canciones y artistas) para compartirlas entre visitantes. Si ese servidor falla, tu navegador consulta MusicBrainz directamente. No guarda registros propios de quién consulta. La web está alojada en Cloudflare Pages.</p>
       <p>Tracksnare decide que tu navegador haga esas consultas, así que es corresponsable solo de ese envío; lo que cada servicio haga después con los datos es responsabilidad suya. Algunos están en Estados Unidos: Apple y Cloudflare están adheridos al Marco de Privacidad de Datos UE-EE. UU.; en los demás, la transferencia es necesaria para prestarte el servicio que pides (art. 49.1.b RGPD). Cloudflare, como proveedor de alojamiento, trata los datos técnicos de conexión según su acuerdo de tratamiento de datos.</p>
       <p>Base legal: el interés legítimo en prestarte el servicio que pides (art. 6.1.f RGPD). No se ceden datos a terceros salvo los servicios citados, necesarios para la búsqueda. Lo guardado en tu navegador se usa solo para funciones que tú pides (idioma, preferencias, búsquedas guardadas y caché), por lo que no requiere consentimiento (art. 22.2 LSSI).</p>
       <h2>Condiciones de uso</h2>
@@ -57,11 +58,12 @@ function En() {
       <h2>Who runs it</h2>
       <p>Tracksnare is a personal, free, open-source, non-profit project, with no ads and no user accounts. Run by {OWNER}. Contact: {mail}.</p>
       <h2>What data is handled</h2>
-      <p>Tracksnare has no database and stores no personal data on any server of its own. Your searches, their results, your preferences (language, search depth, playlist order, recent artists) and which photo belongs to each artist are kept only in your browser (localStorage and IndexedDB), and you can delete them at any time from your browser settings. No cookies or analytics are used.</p>
+      <p>Tracksnare stores no personal data on any server of its own. Your preferences (language, search depth, playlist order, recent artists) and which photo belongs to each artist are kept only in your browser (localStorage and IndexedDB), and you can delete them at any time from your browser settings. No cookies or analytics are used.</p>
+      <p>Shared searches: when you finish searching an artist, the result (music data only: songs, credits, records and links, nothing about you) is stored on Tracksnare's server on Cloudflare so the next visitor sees it at once, and the artist appears in the public “Recently searched” list, without saying who searched it. Each shared search is deleted 90 days after its last update. To limit abuse, uploads are counted per IP address for a day, with the IP irreversibly hashed and deleted after 2 days.</p>
       <h2>Services your browser talks to</h2>
       <p>To find songs, your browser asks these services directly. They receive your IP address and the artist or song being looked up, as with any website that uses them:</p>
       {services}
-      <p>Requests to Genius and Discogs, and the Apple Music trending-artists chart, go through a small Tracksnare server on Cloudflare, which adds the access keys and caches the public answers (song and artist data). It keeps no logs of its own about who asks. The site is hosted on Cloudflare Pages.</p>
+      <p>Requests to MusicBrainz, Genius and Discogs, and the Apple Music trending-artists chart, go through a small Tracksnare server on Cloudflare, which adds the access keys and caches the public answers (song and artist data) to share them between visitors. If that server fails, your browser asks MusicBrainz directly. It keeps no logs of its own about who asks. The site is hosted on Cloudflare Pages.</p>
       <p>Tracksnare decides that your browser makes those requests, so it is joint controller only for that transmission; what each service does with the data afterwards is its own responsibility. Some are in the United States: Apple and Cloudflare are certified under the EU-U.S. Data Privacy Framework; for the others the transfer is necessary to provide the service you ask for (GDPR art. 49(1)(b)). Cloudflare, as host, processes technical connection data under its data processing addendum.</p>
       <p>Legal basis: legitimate interest in providing the service you ask for (GDPR art. 6(1)(f)). No data is shared with third parties other than the services listed, which the search needs. What is kept in your browser is used only for features you ask for (language, preferences, saved searches and cache), so it needs no consent (ePrivacy art. 5(3)).</p>
       <h2>Terms of use</h2>

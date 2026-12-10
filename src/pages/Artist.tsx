@@ -3,10 +3,12 @@
  * counts per role, filters and tabs, the song list, the song sheet and the playlist wizard.
  */
 import { Braces, Download, FileSpreadsheet, ListMusic, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import PlaylistWizard from '../components/PlaylistWizard';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SongRow from '../components/SongRow';
-import SongSheet from '../components/SongSheet';
+
+// Opened on demand: the artist page shows without waiting for them.
+const PlaylistWizard = lazy(() => import('../components/PlaylistWizard'));
+const SongSheet = lazy(() => import('../components/SongSheet'));
 import { Avatar } from '../components/Cover';
 import RecordProgress from '../components/RecordProgress';
 import { OrbitStage } from '../components/Stage';
@@ -19,15 +21,15 @@ import { download, fileSlug, toCsv, toJson, toM3u } from '../lib/exporters';
 import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, VIEWS, type Filters } from '../lib/filters';
 import { listJoin, tx, useLang, useT, type Dict } from '../lib/i18n';
 import { getDepth, usePlatforms } from '../lib/prefs';
-import { PLATFORM_LABEL, SOURCE_LABEL, type Depth, type Song } from '../lib/types';
+import { bandOnly, PLATFORM_LABEL, SOURCE_LABEL, type Depth, type Song } from '../lib/types';
 import { RESULT_VERSION } from '../lib/research';
 import { useResearch } from '../lib/useResearch';
 
 
 export const viewLabel = (t: Dict, id: string) =>
-  ({ all: t.viewAll, main: t.viewMain, featured: t.viewFeatured, production: t.viewProduction, writing: t.viewWriting, more: t.viewMore })[id] ?? id;
+  ({ all: t.viewAll, main: t.viewMain, featured: t.viewFeatured, production: t.viewProduction, writing: t.viewWriting, more: t.viewMore, band: t.viewBand })[id] ?? id;
 const viewHint = (t: Dict, id: string) =>
-  ({ all: t.hintAll, main: t.hintMain, featured: t.hintFeatured, production: t.hintProduction, writing: t.hintWriting, more: t.hintMore })[id] ?? '';
+  ({ all: t.hintAll, main: t.hintMain, featured: t.hintFeatured, production: t.hintProduction, writing: t.hintWriting, more: t.hintMore, band: t.hintBand })[id] ?? '';
 
 function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
   return (
@@ -40,7 +42,7 @@ function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (
 }
 
 export default function Artist({ mbid }: { mbid: string }) {
-  const { result, progress, error, running, depth, start, retry, needsChoice } = useResearch(mbid);
+  const { result, progress, error, running, depth, start, retry, needsChoice, offer, acceptOffer, declineOffer } = useResearch(mbid);
   // Level picker: before a new search, for "Search again" (fresh) and to update an old result.
   const [picker, setPicker] = useState<'again' | 'update' | null>(null);
   const t = useT();
@@ -63,6 +65,8 @@ export default function Artist({ mbid }: { mbid: string }) {
   const songs = useMemo(() => streaming.filter((s) => onMyPlatforms(s, mine, checked)), [streaming, mine, checked]);
   const hidden = (all?.length ?? 0) - streaming.length;
   const hiddenMine = streaming.length - songs.length;
+  // Their songs: the band songs with no proof they are on them stay apart (own tab, opt-in).
+  const theirs = useMemo(() => songs.filter((s) => !bandOnly(s)), [songs]);
   const orJoin = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} ${lang === 'es' ? 'o' : 'or'} ${l[l.length - 1]}`);
   const mineNames = orJoin(mine.map((p) => PLATFORM_LABEL[p]));
   const visible = useMemo(() => applyFilters(songs, filters), [songs, filters]);
@@ -73,7 +77,7 @@ export default function Artist({ mbid }: { mbid: string }) {
   // albums, the rest one per album of the songs found (the orbit mixes them, src/lib/orbitMix.ts).
   // Before the first search there is no result yet: the name and photo the suggestions showed
   // fill the stage, and the level question waits until the photo is in place.
-  const { preview, ready: previewReady } = useArtistPreview(mbid, needsChoice && !result);
+  const { preview, ready: previewReady } = useArtistPreview(mbid, (needsChoice || !!offer) && !result);
   const name = a?.name ?? preview?.name;
   // Photo from Wikimedia Commons, with its author and licence (photo.ts).
   const [ph, setPh] = useState<Photo | undefined>();
@@ -87,7 +91,7 @@ export default function Artist({ mbid }: { mbid: string }) {
   const photoCredit = ph ?? (preview?.credit ? { credit: preview.credit, page: preview.page ?? '' } : undefined);
   const studio = useStudioAlbums(a?.mbid, a?.name);
   const ownCovers = useMemo(() => studio.map((x) => x.url), [studio]);
-  const coverUrls = useMemo(() => otherCovers(songs, studio), [songs, studio]);
+  const coverUrls = useMemo(() => otherCovers(theirs, studio), [theirs, studio]);
   const title = useRef<HTMLHeadingElement>(null);
   useSplitReveal(title, [name]);
 
@@ -102,6 +106,15 @@ export default function Artist({ mbid }: { mbid: string }) {
     setTimeout(() => document.addEventListener('click', close, { once: true }));
     return () => document.removeEventListener('click', close);
   }, [menu]);
+
+  // Fetched once the page is shown, so opening a song or the wizard is instant.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void import('../components/SongSheet');
+      void import('../components/PlaylistWizard');
+    }, 1500);
+    return () => clearTimeout(t);
+  }, []);
 
   const onOpen = useCallback((s: Song) => setOpen(s), []);
   const stats = useMemo(() => ({
@@ -157,7 +170,7 @@ export default function Artist({ mbid }: { mbid: string }) {
           {a && songs.length > 0 && (
             <div className="stats">
               {([
-                [songs.length, t.statsSongs, 'lead'],
+                [theirs.length, t.statsSongs, 'lead'],
                 [stats.own, t.statsOwn, ''],
                 [stats.feat, t.statsFeat, ''],
                 [stats.prod, t.statsProd, ''],
@@ -215,8 +228,11 @@ export default function Artist({ mbid }: { mbid: string }) {
             <div className="depth-row" title={depth === 'quick' ? t.depthQuickHint : t.depthDeepHint}>
               <span className="depth-label">{t.depthLabel}</span>
               <span className="depth-badge">{depth === 'quick' ? t.depthQuick : t.depthDeep}</span>
-              {!running && result?.timing && (
+              {!running && result?.timing && !result.sharedFrom && (
                 <span className="took">· {t.tookTime(duration(result.timing.totalMs))}</span>
+              )}
+              {!running && result?.sharedFrom && (
+                <span className="took" title={t.sharedNoteHint}>· {t.sharedNote(t.ago(Date.now() - result.sharedFrom))}</span>
               )}
             </div>
           )}
@@ -249,14 +265,14 @@ export default function Artist({ mbid }: { mbid: string }) {
 
       {running && progress && (
         <div className="progress-card" role="status">
-          <RecordProgress ratio={progress.ratio} found={progress.songs} confirmed={songs.length} photo={photo} />
+          <RecordProgress ratio={progress.ratio} found={progress.songs} confirmed={theirs.length} photo={photo} />
           <div className="text">
             <div className="msg">{tx(progress.message, lang)}</div>
             <div className="progress-stats">
-              <BigStat n={songs.length} label={t.progressConfirmed} tone="lead" />
+              <BigStat n={theirs.length} label={t.progressConfirmed} tone="lead" />
               <BigStat n={progress.songs} label={t.progressFound} tone="" />
             </div>
-            <div className="sub">{progress.songs > 0 ? t.foundSoFar(songs.length, progress.songs) : t.searchingAll}</div>
+            <div className="sub">{progress.songs > 0 ? t.foundSoFar(theirs.length, progress.songs) : t.searchingAll}</div>
             <div className="bar"><div style={{ width: `${Math.max(4, progress.ratio * 100)}%` }} /></div>
             <SearchClock message={progress.message} />
             <div className="deep-note">{t.coversNote}</div>
@@ -267,7 +283,7 @@ export default function Artist({ mbid }: { mbid: string }) {
       {songs.length > 0 && (
         <section className="panel">
           <nav className="tab-bar" aria-label={t.contributionType}>
-            {VIEWS.map((v) => (
+            {VIEWS.filter((v) => v.id !== 'band' || counts.band > 0 || filters.view === 'band').map((v) => (
               <button key={v.id} className={`tab ${filters.view === v.id ? 'on' : ''}`} title={viewHint(t, v.id)} onClick={() => set({ view: v.id })}>
                 {viewLabel(t, v.id)} <span className="count">{counts[v.id]}</span>
               </button>
@@ -328,7 +344,10 @@ export default function Artist({ mbid }: { mbid: string }) {
 
       {!running && !error && result && songs.length === 0 && <div className="empty">{t.nothingFound}</div>}
 
-      {open && <SongSheet song={open} onClose={() => setOpen(null)} />}
+      {open && <Suspense fallback={null}><SongSheet song={open} onClose={() => setOpen(null)} /></Suspense>}
+      {offer && previewReady && !picker && (
+        <SharedOffer offer={offer} onUse={acceptOffer} onNew={declineOffer} onClose={() => (location.hash = '#/')} />
+      )}
       {((needsChoice && previewReady) || picker) && (
         <DepthPicker
           mode={picker ?? 'new'}
@@ -341,7 +360,7 @@ export default function Artist({ mbid }: { mbid: string }) {
           onClose={() => (picker ? setPicker(null) : (location.hash = '#/'))}
         />
       )}
-      {wizard && result && <PlaylistWizard songs={songs} artist={result.artist.name} mbid={result.artist.mbid} initialView={filters.view} onClose={() => setWizard(false)} />}
+      {wizard && result && <Suspense fallback={null}><PlaylistWizard songs={songs} artist={result.artist.name} mbid={result.artist.mbid} groups={result.artist.identities.filter((i) => i.kind === 'group').map((i) => i.name)} initialView={filters.view} onClose={() => setWizard(false)} /></Suspense>}
     </main>
     </>
   );
@@ -401,6 +420,32 @@ function SearchClock({ message }: { message: string }) {
       {t.elapsed(mmss(now - start))}
       {left && ` · ${left}`}
     </div>
+  );
+}
+
+/** Another visitor searched this artist over a week ago: use that search, or search anew. */
+function SharedOffer({ offer, onUse, onNew, onClose }: { offer: NonNullable<ReturnType<typeof useResearch>['offer']>; onUse: () => void; onNew: () => void; onClose: () => void }) {
+  const t = useT();
+  const songs = offer.songs.filter((s) => s.onStreaming && s.apple && !bandOnly(s)).length;
+  return (
+    <>
+      <div className="overlay" onClick={onClose} />
+      <div className="modal depth-modal" role="dialog" aria-label={t.offerTitle}>
+        <button className="close" onClick={onClose} aria-label={t.close}><X size={18} /></button>
+        <h2>{t.offerTitle}</h2>
+        <p className="lead">{t.offerLead(t.ago(Date.now() - (offer.sharedFrom ?? 0)), offer.depth === 'quick' ? t.depthQuick : t.depthDeep, songs)}</p>
+        <div className="options two">
+          <button className="option on" onClick={onUse} autoFocus>
+            <div className="t">{t.offerUse}<span className="tag">{t.offerInstant}</span></div>
+            <div className="d">{t.offerUseD}</div>
+          </button>
+          <button className="option" onClick={onNew}>
+            <div className="t">{t.offerNew}</div>
+            <div className="d">{t.offerNewD}</div>
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
 

@@ -2,7 +2,8 @@ import { Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../lib/i18n';
-import { searchArtists, type ArtistCandidate } from '../lib/sources';
+import type { ArtistCandidate } from '../lib/sources';
+import { useArtistSearch } from '../lib/useArtistSearch';
 import { artistPhoto } from '../lib/photo';
 import { rememberPreview } from '../lib/preview';
 import { Avatar } from './Cover';
@@ -74,10 +75,7 @@ export default function SearchBox({ compact = false, prefill }: { compact?: bool
 function Palette({ initial, onClose }: { initial: string; onClose: () => void }) {
   const t = useT();
   const [q, setQ] = useState(initial);
-  const [items, setItems] = useState<ArtistCandidate[]>([]);
   const [active, setActive] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [done, setDone] = useState(false);
   const [closing, setClosing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -103,37 +101,15 @@ function Palette({ initial, onClose }: { initial: string; onClose: () => void })
     };
   }, []);
 
-  useEffect(() => {
-    setDone(false);
-    if (q.trim().length < 2) {
-      setItems([]);
-      return;
-    }
-    const ctrl = new AbortController();
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const r = await searchArtists(q.trim(), ctrl.signal);
-        setItems(r);
-        setActive(0);
-        setDone(true);
-        // Photos (Wikimedia Commons) for the first few, filled in as they arrive.
-        r.filter((a) => a.type === 'Person' || a.type === 'Group').slice(0, 4).forEach((a) =>
-          artistPhoto(a.mbid, ctrl.signal, true).then((ph) => {
-            if (ph && !ctrl.signal.aborted) setItems((cur) => cur.map((c) => (c.mbid === a.mbid ? { ...c, image: ph.url, credit: ph.credit } : c)));
-          }),
-        );
-      } catch {
-        /* aborted or offline */
-      } finally {
-        if (!ctrl.signal.aborted) setLoading(false);
-      }
-    }, 200);
-    return () => {
-      clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [q]);
+  // Photos (Wikimedia Commons) for the first few suggestions, filled in as they arrive.
+  const { items, setItems, loading, done } = useArtistSearch(q, (r, signal) => {
+    setActive(0);
+    r.filter((a) => a.type === 'Person' || a.type === 'Group').slice(0, 4).forEach((a) =>
+      artistPhoto(a.mbid, signal, true).then((ph) => {
+        if (ph && !signal.aborted) setItems((cur) => cur.map((c) => (c.mbid === a.mbid ? { ...c, image: ph.url, credit: ph.credit } : c)));
+      }),
+    );
+  });
 
   useEffect(() => {
     list.current?.querySelector<HTMLElement>('.suggestion.active')?.scrollIntoView({ block: 'nearest' });

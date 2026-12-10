@@ -1,5 +1,5 @@
 import { createStore, del, get, keys, set } from 'idb-keyval';
-import { RESULT_VERSION } from './research';
+import { RESULT_VERSION } from './version';
 import type { ResearchResult } from './types';
 
 /** Finished (and partial) research results, kept in the visitor's browser. */

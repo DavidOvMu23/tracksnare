@@ -6,6 +6,7 @@ import { applyFilters, DEFAULT_FILTERS } from '../src/lib/filters';
 import { buildSongs, confidenceOf, type Observation } from '../src/lib/merge';
 import { earlier, isImitation, key, parseTitle, splitNames } from '../src/lib/normalize';
 import { streamingLinks } from '../src/lib/research';
+import { bandOnly } from '../src/lib/types';
 
 const ac = (...parts: [string, string, string?][]): MBCredit[] => parts.map(([id, name, joinphrase]) => ({ name, joinphrase, artist: { id, name } }));
 const MAC = 'mac';
@@ -170,9 +171,23 @@ describe('group songs', () => {
         ['USAAA1300002', { id: 2, url: 'u', contributors: [{ name: 'Hustle Gang', role: 'Main' }, { name: 'T.I.', role: 'Main' }] }],
       ]),
     });
-    expect(songs.map((s) => s.title)).toEqual(['Group song 1']);
-    expect(songs[0].roles).toEqual(expect.arrayContaining(['featured', 'group']));
+    const byTitle = Object.fromEntries(songs.map((s) => [s.title, s]));
+    expect(byTitle['Group song 1'].roles).toEqual(expect.arrayContaining(['featured', 'group']));
+    // Without proof the artist is on it: kept apart as a band song, never as theirs.
+    expect(byTitle['Group song 2'].roles).toEqual(['band']);
+    expect(byTitle['Group song 2'].confidence).toBe('low');
     expect(stats.groupSongsWithoutArtist).toBe(1);
+  });
+  it('band songs only show in their own tab, never in "All"', () => {
+    const songs = buildSongs({
+      artistNameKeys: new Set([key('Travis Scott')]),
+      observations: [groupObs('4', 'USAAA1300004')],
+      deezer: new Map([['USAAA1300004', { id: 4, url: 'u', contributors: [{ name: 'Hustle Gang', role: 'Main' }] }]]),
+    });
+    expect(bandOnly(songs[0])).toBe(true);
+    expect(applyFilters(songs, DEFAULT_FILTERS)).toHaveLength(0);
+    expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'more' })).toHaveLength(0);
+    expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'band' })).toHaveLength(1);
   });
   it('a group song he only produced counts as a production, not as his song', () => {
     const songs = buildSongs({

@@ -5,6 +5,10 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 ## Unreleased
 
 ### Added
+- **Shared searches:** a finished search is shared, so the next visitor who opens that artist gets it at once; one over a week old is offered (use it, or search anew). The home page has a **Recently searched** list, and the playlist wizard reuses shared searches too. Uploads are rebuilt and checked on the server (known fields, safe links, the artist checked on MusicBrainz, 30 a day per address) and carry no Deezer or Discogs data. Shared searches expire 90 days after their last update. Needs a Cloudflare KV binding `SHARED` (see docs/DEPLOY.md).
+- **Their bands' songs, kept apart:** songs by the artist's bands with no proof they are on them were left out; they are now listed under a new **Their bands** tab, never in *All* or the counts, and the playlist wizard offers them as an opt-in choice. Confirmed on Apple Music through the band's catalogue. Saved searches show an "update" notice (result version 31).
+- **Search any artist from the playlist wizard:** "Add another artist" has a search box. An artist never searched before is searched there, at the visitor's usual level; their songs join as they are confirmed and the search is saved like any other.
+- **Faster first searches:** MusicBrainz answers go through the proxy and Cloudflare's shared cache (one day), and answers from that cache skip MusicBrainz's one-second pace. The browser asks MusicBrainz directly whenever the proxy is missing or fails.
 - **Artist photos** from Wikimedia Commons, found through Wikidata by the artist's MusicBrainz or Apple Music ID (never by a loose name match), on the artist page, the trending strip and the recent searches. Each photo shows its author and license; all photos shown are listed on a new **photo credits** page (`#/fotos`).
 - **Trending artists** on the home page, from Apple Music's most-played chart (served by the proxy, cached 6 hours).
 - **30-second previews** in the song sheet, next to the Apple Music badge. The sheet shows the large cover.
@@ -13,6 +17,7 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - "Data provided by Discogs / Genius" links next to their data, and Discogs' notice in the footer, legal page and README.
 
 ### Changed
+- **Lighter home page:** the artist, legal, licenses and photo-credit pages, the song sheet and the playlist wizard load on demand, and the home page no longer loads the search engine (main script 539 → 427 kB, 183 → 147 kB compressed).
 - Deezer only gives data now (performers, ISRC, length, date): its covers, previews and pictures are no longer used, its answers are only kept in memory, and the ones saved by old versions are deleted once.
 - Discogs data is cached at most 6 hours, and older saved Discogs data is no longer shown.
 - Photos are cropped keeping the upper part (faces were cut), in the 3D orbit too.
@@ -21,6 +26,7 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 - The legal notice and PRIVACY.md list Wikidata/Wikimedia Commons, the Cover Art Archive and what the browser stores.
 
 ### Fixed
+- Vite warned that `vite.config.ts` imported the proxy without a file extension.
 - **Albums out of order in the playlist:** Apple often has several albums with the same name and a different order ("JACKBOYS 2" with 17, 18 and 7 tracks), and songs linked to different ones went in mixed up; songs linked only to the album page went last. A record's songs now follow its most complete edition.
 - **Clean versions where the original exists:** when only Apple's clean copy was known and Deezer could not lead to the original, the clean one went in. The original is now also looked for in the artist's own album list on Apple Music, where it shows even when Apple's search hides it ("Birds In The Trap Sing McKnight").
 - **Two songs with the same title** were joined through a copy with no length (Genius, Discogs), so one went missing (Yeat's two "Last Day"). Copies without a length now join last, the song on their own album first, and never two songs whose lengths disagree, unless they are on the same record (versions of one song on a bonus disc stay one song).
