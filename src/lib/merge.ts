@@ -1,6 +1,7 @@
 import type { AppleMatch } from './apple';
 import { splitArtistCredit, type MBCredit } from './credits';
 import { albumKey, splitNames, durationsClose, earlier, isImitation, key, parseTitle, yearOf } from './normalize';
+import { songKey } from './songKey';
 import { ROLE_ORDER, type Confidence, type Credit, type Evidence, type PlatformLinks, type Release, type Role, type Song, type Source } from './types';
 
 /**
@@ -341,6 +342,8 @@ export function buildSongs({ observations, deezer, deezerByRecording, appleByRec
 
   // 3. Build songs.
   const songs: Song[] = [];
+  // Group credits without proof the artist takes part in that recording (see below).
+  const unproven = new Set<Credit>();
   for (const members of groups.values()) {
     const releases = [...new Map(members.flatMap((m) => [...m.releases.entries()])).values()];
     const apple = members.map((m) => appleByRecording?.get(m.id)).find(Boolean);
@@ -436,8 +439,10 @@ export function buildSongs({ observations, deezer, deezerByRecording, appleByRec
       // Only the bands the visitor added to the search keep the rest of their songs.
       const wanted = !bandIds || members.some((m) => (m.artistCredit ?? []).some((c) => !!c.artist?.id && bandIds.has(c.artist.id)));
       if (others.length || !wanted) {
-        finalCredits.splice(0, finalCredits.length, ...others);
-        if (!others.length && stats) stats.groupSongsWithoutArtist++;
+        // Kept for now: when another recording of the same song proves they take part (Robe sings
+        // Extremoduro's 2004 re-recording of "Papel secante"), this one is theirs too: the
+        // original, not only the re-recording. Decided once every song is built (below).
+        for (const c of finalCredits) if (c.role === 'group') unproven.add(c);
       } else {
         for (const c of finalCredits) {
           c.role = 'band';
@@ -510,7 +515,31 @@ export function buildSongs({ observations, deezer, deezerByRecording, appleByRec
       },
     });
   }
-  return songs.sort((a, b) => padDate(b.date).localeCompare(padDate(a.date)));
+  // A group song without proof for its recording is theirs when another recording of the same
+  // song has it (the original of a re-recording they sing on, a single of an album track…).
+  // Otherwise only its other credits stay (writing, production…), or it is left out.
+  const proven = new Set(songs.filter((x) => x.credits.some((c) => c.role === 'group' && !unproven.has(c)) && x.roles.some((r) => r === 'main' || r === 'featured' || r === 'vocals' || r === 'instrument')).map(songKey));
+  const out: Song[] = [];
+  for (const x of songs) {
+    if (!x.credits.some((c) => unproven.has(c))) {
+      out.push(x);
+      continue;
+    }
+    if (proven.has(songKey(x))) {
+      for (const c of x.credits) if (unproven.has(c)) c.label = 'Otra grabación de una canción de su grupo en la que participa';
+    } else {
+      x.credits = x.credits.filter((c) => !unproven.has(c));
+      if (!x.credits.length) {
+        if (stats) stats.groupSongsWithoutArtist++;
+        continue;
+      }
+    }
+    x.roles = [...new Set(x.credits.map((c) => c.role))];
+    x.confidence = x.credits.reduce<Confidence>((best, c) => (CONF_RANK[c.confidence] > CONF_RANK[best] ? c.confidence : best), 'low');
+    x.sources = [...new Set(x.credits.flatMap((c) => c.evidence.map((e) => e.source)))];
+    out.push(x);
+  }
+  return out.sort((a, b) => padDate(b.date).localeCompare(padDate(a.date)));
 }
 
 /**

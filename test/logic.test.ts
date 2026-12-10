@@ -197,6 +197,28 @@ describe('group songs', () => {
     // Song 1 is his (featured): under "Collaborations", not "Other credits".
     expect(applyFilters(songs, { ...DEFAULT_FILTERS, view: 'featured' }).map((s) => s.title)).toEqual(['Group song 1']);
   });
+  it('the original of a band song is theirs when they sing on another recording of it (a re-recording)', () => {
+    const stats = { groupSongsWithoutArtist: 0 };
+    const group = (id: string, title: string, year: string, extra: Partial<Observation> = {}) =>
+      ({ ...groupObs(id, `ESAAA${id}`), title, release: rel(`r${id}`, 'Deltoya', year), ...extra }) as Observation;
+    const songs = buildSongs({
+      artistNameKeys: new Set([key('Robe')]),
+      bandIds: new Set(),
+      stats,
+      observations: [
+        group('1', 'Papel secante', '1992'),
+        // MusicBrainz credits his vocals on the 2004 re-recording only.
+        group('2', 'Papel secante (versión 2004)', '2004'),
+        { ...group('2', 'Papel secante (versión 2004)', '2004'), credit: { role: 'vocals', label: 'Voz', credited: true, evidence: { source: 'musicbrainz', detail: 'Voz', scope: 'track' } } } as Observation,
+        // No recording of this one with proof: left out, as before.
+        group('3', 'Otra del grupo', '1992'),
+      ],
+    });
+    expect(songs.map((x) => x.title).sort()).toEqual(['Papel secante', 'Papel secante (versión 2004)']);
+    expect(songs.find((x) => x.title === 'Papel secante')!.roles).toEqual(['group']);
+    expect(applyFilters(songs, DEFAULT_FILTERS).map((x) => x.title)).toEqual(['Papel secante']);
+    expect(stats.groupSongsWithoutArtist).toBe(1);
+  });
   it('a group song he only produced counts as a production, not as his song', () => {
     const songs = buildSongs({
       artistNameKeys: new Set([key('Travis Scott')]),

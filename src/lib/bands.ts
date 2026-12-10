@@ -5,6 +5,7 @@
  * Robe is reused by whoever adds Extremoduro to it (only Extremoduro is searched then), and a
  * search of Robe with Extremoduro gives a search of Robe alone to whoever wants just that.
  */
+import { songKey } from './songKey';
 import { bandOnly, type Credit, type ResearchResult, type Role, type Song } from './types';
 
 /** Starts the note about the group songs left out: research.ts's, or combine's. */
@@ -22,9 +23,17 @@ function groupNote(r: ResearchResult, added: Set<string>): string[] {
 /** The artist's own part of a search: without the songs of their bands (nor what they added to theirs). */
 export function artistOnly(r: ResearchResult): ResearchResult {
   if (!r.bands?.length && !r.songs.some((s) => s.roles.includes('band'))) return r;
+  // Band songs whose other recording they sing on (the original of a 2004 re-recording) stay
+  // theirs, as the search of the artist alone keeps them (merge.ts).
+  const sung = new Set(r.songs.filter((s) => s.roles.includes('group') && s.roles.some((x) => x === 'main' || x === 'featured' || x === 'vocals' || x === 'instrument')).map(songKey));
+  const asMember = (s: Song): Song => ({
+    ...s,
+    roles: ['group'],
+    credits: s.credits.map((c) => ({ ...c, role: 'group' as Role, label: 'Otra grabación de una canción de su grupo en la que participa' })),
+  });
   const songs = r.songs
-    .filter((s) => !bandOnly(s))
-    .map((s) => (s.roles.includes('band') ? { ...s, roles: s.roles.filter((x) => x !== 'band'), credits: s.credits.filter((c) => c.role !== 'band') } : s));
+    .filter((s) => !bandOnly(s) || sung.has(songKey(s)))
+    .map((s) => (bandOnly(s) ? asMember(s) : s.roles.includes('band') ? { ...s, roles: s.roles.filter((x) => x !== 'band'), credits: s.credits.filter((c) => c.role !== 'band') } : s));
   return { ...r, songs, bands: [], notes: r.bands?.length ? groupNote(r, new Set()) : r.notes };
 }
 
