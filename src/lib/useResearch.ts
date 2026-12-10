@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ignoreCacheBefore } from './http';
+import { ignoreCacheBefore, cachesBack } from './http';
 import { getDepth, getPlatforms, setDepth } from './prefs';
 import { RESULT_VERSION, research, resolveLinkedApple } from './research';
 import { redateSaved, withoutDeezerMedia, withoutStaleDiscogs } from './merge';
@@ -67,6 +67,8 @@ export function useResearch(mbid: string) {
   const [offer, setOffer] = useState<ResearchResult | null>(null);
   // Bands added to the search on screen (or running): kept for "Search again" and updates.
   const [bands, setBands] = useState<string[]>([]);
+  // A search was started on this page (the window is not asked again when the shared one arrives).
+  const chosen = useRef(false);
 
   /**
    * The artist's search with the bands asked for. The artist is searched only without `base` (a
@@ -77,6 +79,7 @@ export function useResearch(mbid: string) {
     ctrl.current?.abort();
     const c = new AbortController();
     ctrl.current = c;
+    chosen.current = true;
     setError(null);
     setNeedsChoice(false);
     setOffer(null);
@@ -127,6 +130,9 @@ export function useResearch(mbid: string) {
       if ((e as Error).name === 'AbortError' || c.signal.aborted) return;
       setError((e as Error).message || 'Algo ha fallado.');
       setProgress((p) => (p ? { ...p, phase: 'error' } : p));
+    } finally {
+      // A fresh search ("Search again", "From scratch") only skips the caches while it runs.
+      if (ctrl.current === c) cachesBack();
     }
   }, [mbid]);
 
@@ -173,7 +179,7 @@ export function useResearch(mbid: string) {
       const other = await loadShared(mbid, shared.signal);
       if (cancelled) return;
       setOffer(other?.finishedAt ? other : null);
-      setNeedsChoice(true);
+      if (!chosen.current) setNeedsChoice(true);
     });
     return () => {
       cancelled = true;
@@ -213,6 +219,7 @@ export function useResearch(mbid: string) {
    */
   /** The search as it was made (with its bands), also after showing the artist alone. */
   const showSaved = useCallback(() => {
+    chosen.current = true;
     setNeedsChoice(false);
     if (!saved) return;
     setResult(saved);
@@ -222,6 +229,7 @@ export function useResearch(mbid: string) {
   }, [saved]);
 
   const showAlone = useCallback(() => {
+    chosen.current = true;
     if (!saved) return;
     const alone = artistOnly(saved);
     setNeedsChoice(false);

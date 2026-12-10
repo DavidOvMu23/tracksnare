@@ -1,8 +1,8 @@
 import { confidenceAtLeast, isProperRelease } from './merge';
 import { fold } from './normalize';
-import { songKey } from './songKey';
+import { farness, songIds, songKey, songTotal } from './songKey';
 
-export { songKey };
+export { songKey, songIds, songTotal };
 import type { Confidence, Platform, Role, Song } from './types';
 
 /** The simple view the user picks with one tap. */
@@ -17,8 +17,8 @@ export const VIEWS: { id: View; label: string; roles: Role[]; hint: string }[] =
   { id: 'production', label: 'Producción', roles: ['production'], hint: 'Canciones que produjo' },
   { id: 'writing', label: 'Composición', roles: ['writing'], hint: 'Canciones que escribió o compuso' },
   { id: 'more', label: 'Otros créditos', roles: ['group', 'remix', 'engineering', 'instrument'], hint: 'Solo mezcla, instrumentos, remixes o con su grupo' },
-  // Only when the visitor added the artist's bands to the search (the songs of those bands).
-  // A song the artist sings as a member of one of their bands is that band's song too.
+  // Their bands' songs: the ones they sing on as a member, and (bands added to the search) the rest.
+  // Shown when there is any.
   { id: 'band', label: 'Sus grupos', roles: ['band', 'group'], hint: 'Canciones de los grupos que añadiste a la búsqueda' },
 ];
 
@@ -79,15 +79,12 @@ export function sortSongs(songs: Song[], sort: Sort): Song[] {
   });
 }
 
-/** How far a recording is from the original: studio, not live, not instrumental, on its own record. */
-const farness = (s: Song) =>
-  (s.flags.live ? 4 : 0) + (s.version ? 2 : 0) + (s.flags.compilationOnly ? 1 : 0) + (s.flags.unofficial ? 1 : 0);
-
-/** Each song once: its original recording (the earliest one when there are several). */
+/** Each song once (see songKey.ts): its original recording, the earliest one when there are several. */
 export function oneEach(songs: Song[]): Song[] {
+  const ids = songIds(songs);
   const best = new Map<string, Song>();
   for (const s of songs) {
-    const k = songKey(s);
+    const k = ids.get(s)!;
     const b = best.get(k);
     if (!b || farness(s) < farness(b) || (farness(s) === farness(b) && pad(s.date) && (!pad(b.date) || pad(s.date) < pad(b.date)))) best.set(k, s);
   }
@@ -95,11 +92,12 @@ export function oneEach(songs: Song[]): Song[] {
   return songs.filter((s) => keep.has(s));
 }
 
-/** How many recordings each song has among `songs` (by `songKey`). */
-export function recordingsBySong(songs: Song[]): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const s of songs) out.set(songKey(s), (out.get(songKey(s)) ?? 0) + 1);
-  return out;
+/** How many recordings the song of each recording has among `songs` (itself included). */
+export function recordingsBySong(songs: Song[]): Map<Song, number> {
+  const ids = songIds(songs);
+  const n = new Map<string, number>();
+  for (const id of ids.values()) n.set(id, (n.get(id) ?? 0) + 1);
+  return new Map(songs.map((s) => [s, n.get(ids.get(s)!)!]));
 }
 
 export function applyFilters(songs: Song[], f: Filters): Song[] {
@@ -107,7 +105,6 @@ export function applyFilters(songs: Song[], f: Filters): Song[] {
   return sortSongs(f.versions ? matched : oneEach(matched), f.sort);
 }
 
-/** Songs per tab: each song once, unless every recording is shown (`versions`). */
 /** What a song count means (the home page recounts entries saved with an older meaning). */
 export const COUNT_VERSION = 3;
 
@@ -118,19 +115,16 @@ export const shownCount = (songs: Song[]): number => countByView(songs, DEFAULT_
  * While searching: the songs where the artist is heard found so far, confirmed on a platform
  * or not yet (counted like "All", so it never says more songs than the page will show).
  */
-export const foundCount = (songs: Song[]): number =>
-  new Set(songs.filter((s) => songMatches({ ...s, onStreaming: true }, DEFAULT_FILTERS)).map(songKey)).size;
+export const foundCount = (songs: Song[]): number => songTotal(songs.filter((s) => songMatches({ ...s, onStreaming: true }, DEFAULT_FILTERS)));
 
 /** Every count of a search's songs on the visitor's platforms (the home page's list too). */
 export const countOn = (r: { songs: Song[]; checked?: Platform[] }, mine: Platform[]): number =>
   shownCount(r.songs.filter((s) => onMyPlatforms(s, mine, r.checked)));
 
+/** Songs per tab: always songs, never recordings (the versions switch only changes the list). */
 export function countByView(songs: Song[], f: Filters): Record<View, number> {
   const out = {} as Record<View, number>;
-  for (const v of VIEWS) {
-    const matched = songs.filter((s) => songMatches(s, { ...f, query: '' }, v.roles));
-    out[v.id] = f.versions ? matched.length : new Set(matched.map(songKey)).size;
-  }
+  for (const v of VIEWS) out[v.id] = songTotal(songs.filter((s) => songMatches(s, { ...f, query: '' }, v.roles)));
   return out;
 }
 

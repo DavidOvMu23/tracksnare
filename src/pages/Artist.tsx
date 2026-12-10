@@ -18,7 +18,7 @@ import { artistPhoto, type Photo } from '../lib/photo';
 import { useArtistPreview } from '../lib/preview';
 import { albumKey } from '../lib/normalize';
 import { download, fileSlug, toCsv, toJson, toM3u } from '../lib/exporters';
-import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, foundCount, recordingsBySong, songKey, songMatches, VIEWS, type Filters } from '../lib/filters';
+import { applyFilters, countByView, DEFAULT_FILTERS, onMyPlatforms, foundCount, recordingsBySong, songMatches, songTotal, VIEWS, type Filters } from '../lib/filters';
 import { listJoin, tx, useLang, useT, type Dict } from '../lib/i18n';
 import { getDepth, usePlatforms } from '../lib/prefs';
 import { bandOnly, PLATFORM_LABEL, SOURCE_LABEL, type Depth, type ResearchResult, type Song } from '../lib/types';
@@ -68,8 +68,6 @@ export default function Artist({ mbid }: { mbid: string }) {
   const checked = result?.checked;
   const streaming = useMemo(() => (all ?? []).filter((s) => s.onStreaming), [all]);
   const songs = useMemo(() => streaming.filter((s) => onMyPlatforms(s, mine, checked)), [streaming, mine, checked]);
-  const hidden = (all?.length ?? 0) - streaming.length;
-  const hiddenMine = streaming.length - songs.length;
   // Their songs: the band songs with no proof they are on them stay apart (own tab, opt-in).
   const theirs = useMemo(() => songs.filter((s) => !bandOnly(s)), [songs]);
   const orJoin = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} ${lang === 'es' ? 'o' : 'or'} ${l[l.length - 1]}`);
@@ -129,6 +127,11 @@ export default function Artist({ mbid }: { mbid: string }) {
   }, [songs]);
   // While searching, counted like the numbers above (songs where they are heard, each once).
   const found = useMemo(() => Math.max(foundCount(all ?? []), stats.songs), [all, stats.songs]);
+  // Songs where they are heard that are not shown, counted the same way: not on any streaming
+  // platform, or not on the visitor's.
+  const onStreaming = useMemo(() => Math.max(foundCount(streaming), stats.songs), [streaming, stats.songs]);
+  const hidden = found - onStreaming;
+  const hiddenMine = onStreaming - stats.songs;
   // "+2 versions" on a song while each song is shown once.
   const recordings = useMemo(() => recordingsBySong(songs.filter((s) => songMatches(s, { ...filters, query: '' }))), [songs, filters]);
 
@@ -341,7 +344,7 @@ export default function Artist({ mbid }: { mbid: string }) {
               )}
             </div>
           </div>
-          <div className="result-line">{t.resultCount(visible.length, filters.query)}{filters.view !== 'all' && <> · {viewHint(t, filters.view)}</>}</div>
+          <div className="result-line">{t.resultCount(filters.versions ? songTotal(visible) : visible.length, filters.query)}{filters.versions && visible.length > songTotal(visible) && t.recordingsN(visible.length)}{filters.view !== 'all' && <> · {viewHint(t, filters.view)}</>}</div>
 
           <div className="songs">
             {visible.map((s, i) => {
@@ -350,7 +353,7 @@ export default function Artist({ mbid }: { mbid: string }) {
               return (
                 <div key={s.id}>
                   {sep && <div className="year-sep">{s.year ?? t.noDate}</div>}
-                  <SongRow song={s} n={i + 1} onOpen={onOpen} versions={filters.versions ? 0 : (recordings.get(songKey(s)) ?? 1) - 1} onVersions={() => set({ versions: true, query: s.baseTitle })} />
+                  <SongRow song={s} n={i + 1} onOpen={onOpen} versions={filters.versions ? 0 : (recordings.get(s) ?? 1) - 1} onVersions={() => set({ versions: true, query: s.baseTitle })} />
                 </div>
               );
             })}

@@ -126,12 +126,22 @@ const PROXY_HEADER = 'x-tracksnare-proxy';
 const CACHE_HEADER = 'x-tracksnare-cache';
 
 /** "Search again" is on: the relay must skip its shared cache too. */
-export const wantsFresh = () => floor > 0;
+export const wantsFresh = () => fresh;
 
 /** Saved answers older than this are ignored ("Search again" must see new releases). */
 let floor = 0;
+let fresh = false;
 export const ignoreCacheBefore = (t: number) => {
   floor = Math.max(floor, t);
+  fresh = true;
+};
+/**
+ * That search is over: later ones (another artist, in the same tab) use the caches again,
+ * instead of asking every source anew for the rest of the visit.
+ */
+export const cachesBack = () => {
+  floor = 0;
+  fresh = false;
 };
 
 /** Requests per source since the page loaded: sent over the network, or answered by the cache. */
