@@ -134,6 +134,7 @@ export function mountOrbit(canvas: HTMLCanvasElement) {
   // (aimed at the current turn, each one came out askew in its own way; at turn 0 they all
   // faced the centre).
   const POSE_TURN = -1.6;
+  const LEAN = (15 * Math.PI) / 180;
   const pose = (c: Slot) => {
     const { ring, a } = c.place;
     const r = 3.1 + ring * 0.6;
@@ -146,6 +147,9 @@ export function mountOrbit(canvas: HTMLCanvasElement) {
     c.mesh.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
     c.mesh.lookAt(0, y, 0);
     c.mesh.rotateY(Math.PI); // the picture faces outward
+    // Leaning a little (15°) instead of standing straight: at the sides of the orbit a straight
+    // cover was seen edge-on, a thin sliver; leaning, more of its picture shows.
+    c.mesh.rotateX(LEAN);
     [rings.rotation.y, world.rotation.x, world.rotation.y] = keep;
     world.position.copy(keep[3]);
     world.updateWorldMatrix(true, true);
