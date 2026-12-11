@@ -811,13 +811,16 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     const songsByBase = new Map<string, Song[]>();
     for (const s of songs) (songsByBase.get(key(s.baseTitle)) ?? songsByBase.set(key(s.baseTitle), []).get(key(s.baseTitle))!).push(s);
     const unmatched: typeof works = [];
+    // A title is not proof enough for someone else's song: a composition called "Intro" is not
+    // every "Intro" they feature on. Their own songs with that title take it; when someone else's
+    // has it too, the work is looked up (its recordings, below), which says exactly which.
+    const credited = new Set<string>();
     for (const w of works) {
-      const matches = songsByBase.get(parseTitle(w.title).baseKey);
-      if (!matches) {
-        unmatched.push(w);
-        continue;
-      }
-      for (const s of matches) {
+      const matches = songsByBase.get(parseTitle(w.title).baseKey) ?? [];
+      const own = matches.filter((s) => s.roles.includes('main') || s.roles.includes('group'));
+      if (own.length < matches.length || !matches.length) unmatched.push(w);
+      for (const s of own) {
+        s.recordingIds.forEach((id) => credited.add(`${w.id}|${id}`));
         const info = recordingInfo.get(s.recordingIds[0])?.[0];
         if (!info) continue;
         pushObs({
@@ -833,7 +836,9 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
       const res = await mb<any>(`work/${w.id}?inc=recording-rels`, signal);
       // Not the covers other people recorded (MusicBrainz marks them): writing the song is not
       // writing that version for them.
-      for (const r of (res?.relations ?? []).filter((r: any) => r['target-type'] === 'recording' && !(r.attributes ?? []).includes('cover'))) workRecs.set(r.recording.id, w);
+      for (const r of (res?.relations ?? []).filter((r: any) => r['target-type'] === 'recording' && !(r.attributes ?? []).includes('cover'))) {
+        if (!credited.has(`${w.id}|${r.recording.id}`)) workRecs.set(r.recording.id, w);
+      }
       step('writing', 0.75 + 0.08 * ((i + 1) / toLook.length), `Composiciones para otros artistas: ${i + 1} de ${toLook.length}…`);
     }
     if (unmatched.length > MAX_UNMATCHED_WORKS) notes.push(`De ${unmatched.length} composiciones para otros artistas se revisaron ${MAX_UNMATCHED_WORKS}.`);

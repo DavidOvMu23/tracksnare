@@ -223,4 +223,22 @@ describe('the whole search', () => {
       FAIL.on = false;
     }
   });
+
+  it("a composition goes to their own song of that title, not to someone else's", async () => {
+    const robe = MB[0][1] as { relations: unknown[] };
+    const before = [...robe.relations];
+    // He wrote "Song A" and a "Guest Song" that is not the one he features on (its work has no
+    // recording of it on MusicBrainz).
+    robe.relations.push(
+      { 'target-type': 'work', type: 'composer', direction: 'forward', work: { id: 'w-a', title: 'Song A' } },
+      { 'target-type': 'work', type: 'composer', direction: 'forward', work: { id: 'w-g', title: 'Guest Song' } },
+    );
+    try {
+      const byTitle = Object.fromEntries((await run()).result.songs.map((s) => [s.title, s]));
+      expect(byTitle['Song A'].roles).toContain('writing');
+      expect(byTitle['Guest Song'].roles).not.toContain('writing');
+    } finally {
+      robe.relations = before;
+    }
+  });
 });
