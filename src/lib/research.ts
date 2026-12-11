@@ -882,11 +882,11 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     await Promise.all([discogsTask, geniusTask]).finally(() => clearInterval(t));
     // Asked to come back later: finish without them, and mark the result so it is redone next time.
     if (status.genius && isBlocked('genius')) {
-      notes.push('Genius ha pedido una pausa por exceso de consultas, así que faltan parte de sus datos. La búsqueda se completará sola la próxima vez que abras este artista.');
+      notes.push('Genius ha pedido una pausa por exceso de consultas, así que faltan parte de sus datos. Usa «Buscar de nuevo» más tarde para completarla.');
       configured = { ...configured, genius: false };
     }
     if (status.discogs && isBlocked('discogs')) {
-      notes.push('Discogs ha pedido una pausa por exceso de consultas, así que faltan parte de sus datos. La búsqueda se completará sola la próxima vez que abras este artista.');
+      notes.push('Discogs ha pedido una pausa por exceso de consultas, así que faltan parte de sus datos. Usa «Buscar de nuevo» más tarde para completarla.');
       configured = { ...configured, discogs: false };
     }
   }

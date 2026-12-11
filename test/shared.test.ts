@@ -1,8 +1,14 @@
 /** Searches shared between visitors: what an upload may carry, and what the server keeps. */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { handleShared, RECOUNT_PER_REQUEST, replaces, type KV } from '../server/shared';
 import { safeUrl, sanitizeResult, SHARED_FRESH_MS } from '../src/lib/shared';
 import { RESULT_VERSION } from '../src/lib/version';
+import { mbRetry } from '../server/verify';
+
+// No real pauses between MusicBrainz retries in the tests.
+beforeAll(() => {
+  mbRetry.waits = [0, 0, 0];
+});
 
 const MBID = '11111111-1111-1111-1111-111111111111';
 const DAY = 24 * 60 * 60 * 1000;
@@ -204,6 +210,18 @@ describe('the shared-search server', () => {
     expect((await post(kv(), upload({}, [produced]), mb(200, 'Robe Iniesta', { recordings: [{ id: REC, title: 'Song A', credit: BAND.replace(/4/g, '5') }], tracks: [{ trackId: 2, trackName: 'Song A', artistName: 'Other' }] }))).status).toBe(200);
     // MusicBrainz not answering: not shared now (asked again later).
     expect((await post(kv(), real, mb(200, 'Robe Iniesta', { recordingStatus: 500 }))).status).toBe(503);
+  });
+  it('MusicBrainz busy a few times (as it often is from Cloudflare): asked again, and shared', async () => {
+    // The first answers of each request "busy", then the real one.
+    const busy = (times: number, match: (url: string) => boolean, inner = mb()) => {
+      let n = 0;
+      return (async (url: string, init?: RequestInit) => (match(url) && n++ < times ? new Response('busy', { status: 503 }) : inner(url, init))) as unknown as typeof fetch;
+    };
+    const real = upload({}, [song({ recordingIds: [REC] })]);
+    expect((await post(kv(), real, busy(2, (u) => u.includes('/artist/')))).status).toBe(200);
+    expect((await post(kv(), real, busy(3, (u) => u.includes('/recording?')))).status).toBe(200);
+    // Busy every time: not shared now (the browser tries again).
+    expect((await post(kv(), real, busy(99, (u) => u.includes('/recording?')))).status).toBe(503);
   });
   it('a few songs failing the check is fine (a track Apple took down)', async () => {
     const songs = Array.from({ length: 10 }, (_, i) => song({ id: `s${i}`, apple: { ...song().apple, url: `https://music.apple.com/es/album/x/1?i=${100 + i}` } }));

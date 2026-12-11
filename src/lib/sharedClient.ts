@@ -1,5 +1,6 @@
 /** The browser's side of shared searches (src/lib/shared.ts, server/shared.ts). */
 import { artistOnly } from './bands';
+import { sleep } from './clock';
 import { sanitizeResult, type SharedSummary } from './shared';
 import type { ResearchResult } from './types';
 import { RESULT_VERSION } from './version';
@@ -16,22 +17,41 @@ const sharedMarks = (): Record<string, number> => {
 const markShared = (r: ResearchResult) => localStorage.setItem(SHARED_KEY, JSON.stringify({ ...sharedMarks(), [r.artist.mbid]: r.finishedAt }));
 
 /**
+ * Pauses before asking again when the server could not take an upload (MusicBrainz busy, which
+ * from Cloudflare is often, or offline): in this same visit, not only on the next one. Changed by
+ * the tests.
+ */
+export const shareRetry = { waits: [60_000, 180_000] };
+
+/**
  * Uploads a search this browser made (never one it took from another visitor). 'done' when the
  * server has answered for good (kept, a better one already there, or refused as invalid);
- * 'later' when it could not take it now (busy, daily limit, offline): tried again next visit.
+ * 'later' when it could not take it now (busy, daily limit, offline): a busy server or no
+ * connection is asked again a couple of times in this visit, and the rest on the next visit.
  */
 export async function shareResult(r: ResearchResult): Promise<'done' | 'later'> {
+  for (let i = 0; ; i++) {
+    const got = await shareOnce(r);
+    if (got !== 'busy') return got;
+    if (i >= shareRetry.waits.length) return 'later';
+    await sleep(shareRetry.waits[i]);
+  }
+}
+
+async function shareOnce(r: ResearchResult): Promise<'done' | 'later' | 'busy'> {
   if (r.sharedFrom || !r.finishedAt || !r.songs.length) return 'done';
   // The artist alone: each band added to it is shared as a search of its own (bands.ts).
   // Developer data stays here; the server rebuilds the rest field by field anyway.
   const { timing: _t, appleStats: _a, ...rest } = artistOnly(r);
   try {
     const res = await fetch(`/api/shared/result/${r.artist.mbid}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(rest) });
-    if (res.status === 429 || res.status >= 500) return 'later';
+    // The daily limit: not before tomorrow.
+    if (res.status === 429) return 'later';
+    if (res.status >= 500) return 'busy';
     markShared(r);
     return 'done';
   } catch {
-    return 'later';
+    return 'busy';
   }
 }
 

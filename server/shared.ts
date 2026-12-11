@@ -11,7 +11,7 @@
  */
 import { countShown, isMbid, sanitizeResult, SHARED_COUNT, SHARED_FRESH_MS, type SharedSummary } from '../src/lib/shared.ts';
 import { RESULT_VERSION } from '../src/lib/version.ts';
-import { verifySongs, type MbArtist } from './verify.ts';
+import { mbGet, verifySongs, type MbArtist } from './verify.ts';
 
 /** The part of Cloudflare's KV this uses (the dev server passes an in-memory one). */
 export interface KV {
@@ -113,7 +113,7 @@ export async function handleShared(req: { method: string; path: string; body?: s
 
   // The artist must exist; its name and details are MusicBrainz's, not the uploader's (its other
   // names and bands are what its songs are checked against).
-  const mbRes = await fetcher(`https://musicbrainz.org/ws/2/artist/${mbid}?inc=aliases+artist-rels&fmt=json`, { headers: { 'user-agent': UA, accept: 'application/json' } }).catch(() => null);
+  const mbRes = await mbGet(fetcher, `https://musicbrainz.org/ws/2/artist/${mbid}?inc=aliases+artist-rels&fmt=json`, UA);
   if (!mbRes?.ok) return reply({ error: mbRes?.status === 404 ? 'unknown artist' : 'musicbrainz unavailable' }, mbRes?.status === 404 ? 400 : 503);
   const mbArtist = (await mbRes.json()) as MbArtist;
   if (!mbArtist.name) return reply({ error: 'unknown artist' }, 400);

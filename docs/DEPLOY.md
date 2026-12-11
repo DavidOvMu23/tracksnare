@@ -18,6 +18,8 @@ You do not need to buy a domain: you can serve it from a **subdomain of a domain
    | Root directory | *(empty)* |
 
    The `functions/` folder is picked up automatically: it serves `/api/*`.
+
+   The build needs Node 20.19+ or 22.12+ (Vite 8). If it fails on the Node version, set the `NODE_VERSION` variable (for example `22`) in the project's settings.
 4. Click **Save and Deploy**. The site is now live at `https://<project>.pages.dev`.
 
 ## 2. Add the secrets
@@ -41,9 +43,9 @@ Finished searches are shared between visitors through a Cloudflare KV namespace 
 2. In the Pages project: **Settings → Bindings → Add → KV namespace**. Variable name: `SHARED` (exactly), namespace: the one you created. Add it for *Production* (and *Preview* if you use it).
 3. Redeploy. To check, open `https://<your site>/api/shared/recent`: it answers `{"artists":[]}` (a 503 means the binding is missing).
 
-Each shared search costs 4 writes (the search, its summary, the recent list and the uploader's daily count), so the free plan holds about 250 uploads a day; past that, uploads fail silently and searching still works. Each shared search is deleted 90 days after it was last replaced, so the 1 GB of free space does not fill up; popular artists are renewed by new searches. In development (`npm run dev`) shared searches live in memory and are lost when the server restarts.
+Writes per upload: a shared search that is kept costs 4 (the search, its summary, the recent list and the uploader's daily count); one that is refused or not better than the one kept costs 1 (the daily count). Opening the recent list may write it once more while old cards are recounted. So the free plan holds roughly 250 kept uploads a day; past that, uploads fail silently and searching still works. Each upload also asks MusicBrainz and Apple Music to check a sample of its songs (`server/verify.ts`). Each shared search is deleted 90 days after the search it holds was made, so the 1 GB of free space does not fill up; popular artists are renewed by new searches. In development (`bun run dev`) shared searches live in memory and are lost when the server restarts.
 
-## 3. Use a subdomain of your own domain
+## 4. Use a subdomain of your own domain
 
 In the project, go to **Custom domains → Set up a custom domain** and enter the subdomain, for example `tracksnare.yourdomain.com`.
 
@@ -58,7 +60,7 @@ In the project, go to **Custom domains → Set up a custom domain** and enter th
 
 HTTPS is provided automatically.
 
-## 4. Updates
+## 5. Updates
 
 Every push to `main` deploys a new version. Pull requests get their own preview URL.
 
@@ -70,6 +72,7 @@ Every push to `main` deploys a new version. Pull requests get their own preview 
 - [ ] Artist photos show with their author and license on an artist page.
 - [ ] `public/_headers` was deployed (check the response headers of the home page).
 - [ ] The proxy refuses other sites: a request to `/api/...` from another origin gets 403 (only `/api/status` answers everyone).
+- [ ] Shared searches work: `/api/shared/recent` answers, and after a search finishes the artist appears there (the list is cached for a minute).
 - [ ] MusicBrainz goes through the proxy: in the browser's network panel, a search asks `/api/musicbrainz/...`, and repeating it from another browser shows `x-tracksnare-cache: hit`.
 - [ ] If Discogs is on, its notice is in the footer and its data shows "Data provided by Discogs".
 - [ ] The user agent in `server/proxy.ts` points to your repository, so API providers can reach you.

@@ -14,7 +14,7 @@ Thanks for wanting to help! This guide explains how the project works and the fe
 ## Getting started
 
 ```bash
-bun install            # or npm install
+bun install            # or npm install (Node 22.12+)
 cp .env.example .env   # optional keys, see README
 bun run dev            # http://127.0.0.1:5173
 ```
@@ -45,7 +45,7 @@ These rules are the core of the project and are not up for negotiation. A pull r
 - **TypeScript, React 19, Vite.** Prefer small pure functions in `src/lib/`; keep components thin.
 - **Comments in English.** Explain *why*, with the real case that motivated a rule when there is one.
 - **UI texts go through `src/lib/i18n.ts`,** in both `es` and `en`, with the same keys. Engine messages are generated in Spanish and translated for display by `tx()`. If you add a new engine message, add its translation to `EXACT` or `PATTERNS`. A test checks that the two dictionaries stay in sync.
-- **Changing the saved result format?** Bump `RESULT_VERSION` in `src/lib/research.ts`. Prefer fixes that also work on saved results (at open or export time), so users do not have to redo hour-long searches.
+- **Changing the saved result format?** Bump `RESULT_VERSION` in `src/lib/version.ts` (re-exported by `research.ts`). Prefer fixes that also work on saved results (at open or export time), so users do not have to redo hour-long searches.
 - **Design:** the "Órbita" design language: black background, Inter Tight, the acid green accent (`#c8ff3d`) only for the main action or the selected item, and respect for `prefers-reduced-motion`.
 - **Tests** live in `test/` (Vitest). Add one for every rule you add or change: merging, matching, dates, export columns…
 
@@ -55,7 +55,7 @@ The public APIs are shared by everyone. Please:
 
 - avoid running many deep searches of big artists in a row;
 - use the cache: an interrupted search resumes from cached answers;
-- for engine changes, run the live test once (`LIVE=1 bunx vitest run --testTimeout=900000`) instead of many manual searches.
+- for engine changes, run the live test once (`LIVE=1 bunx vitest run --testTimeout=900000`, see `scripts/live.spec.ts`) instead of many manual searches.
 
 ## Pull requests
 

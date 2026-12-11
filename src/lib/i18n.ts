@@ -691,6 +691,9 @@ const EXACT: Record<string, string> = {
   'Apple Music no respondió a algunas consultas; puede que falte alguna canción. Vuelve a buscar más tarde para completarla.': 'Apple Music did not answer some requests; a song may be missing. Search again later to complete it.',
   'Genius ha pedido una pausa por exceso de consultas, así que faltan parte de sus datos. La búsqueda se completará sola la próxima vez que abras este artista.': 'Genius asked us to pause (too many requests), so part of its data is missing. The search will complete itself the next time you open this artist.',
   'Discogs ha pedido una pausa por exceso de consultas, así que faltan parte de sus datos. La búsqueda se completará sola la próxima vez que abras este artista.': 'Discogs asked us to pause (too many requests), so part of its data is missing. The search will complete itself the next time you open this artist.',
+  // Since a search is no longer redone on its own (the two above stay for searches saved before).
+  'Genius ha pedido una pausa por exceso de consultas, así que faltan parte de sus datos. Usa «Buscar de nuevo» más tarde para completarla.': 'Genius asked us to pause (too many requests), so part of its data is missing. Use “Search again” later to complete it.',
+  'Discogs ha pedido una pausa por exceso de consultas, así que faltan parte de sus datos. Usa «Buscar de nuevo» más tarde para completarla.': 'Discogs asked us to pause (too many requests), so part of its data is missing. Use “Search again” later to complete it.',
   'Buscando enlaces de Spotify…': 'Looking for Spotify links…',
   'Apple Music no respondió; no se ha podido comprobar qué canciones están allí.': 'Apple Music did not respond; we could not check which songs are there.',
   // credit labels

@@ -11,16 +11,16 @@ Browser (visitor)                                         Cloudflare Pages
 │        │                                     │          │                      │
 │ useResearch ─► research.ts ─► merge.ts       │  /api/*  │ functions/api        │
 │                    │                         │ ───────► │   server/proxy.ts    │
-│ http.ts: one queue per source + IndexedDB    │          │   (Genius, Discogs   │
-│ cache (7 days; see "Sources' terms")         │          │    tokens; Apple     │
-│                                              │          │    Music chart)      │
+│ http.ts: one queue per source + IndexedDB    │          │   (tokens, chart,    │
+│ cache (see "Caches")                         │          │   MusicBrainz relay) │
+│                                              │          │   server/shared.ts   │
 └────┬──────────────┬──────────────┬───────────┘          └──────────────────────┘
      ▼              ▼              ▼              ▼
  MusicBrainz      Deezer      iTunes Search    Wikidata /
  (1 req/s)       (JSONP)      (~20 req/min)    Wikimedia Commons
 ```
 
-The search runs in the visitor's browser, so every visitor uses their own quota of the public APIs. The sources that need a private token go through the proxy, which allows a fixed list of read-only paths, caches answers at the edge, and only answers Tracksnare's own pages (`functions/api/[[path]].ts`), so the tokens are not an open relay. The proxy also serves Apple Music's most-played chart (Apple's feed has no CORS headers) for the home page.
+The search runs in the visitor's browser, so every visitor uses their own quota of the public APIs. The sources that need a private token go through the proxy, which allows a fixed list of read-only paths, caches answers at the edge, and only answers Tracksnare's own pages (`functions/api/[[path]].ts`), so the tokens are not an open relay. The proxy also serves Apple Music's most-played chart (Apple's feed has no CORS headers) for the home page. What reaches Genius and Discogs through it is limited per address (`UPSTREAM_PER_MINUTE` in `server/proxy.ts`: 150 Genius and 80 Discogs requests a minute, counted in memory by each Cloudflare instance; past that, 429), so a script that fakes the headers cannot use the tokens at full speed. `vite.config.ts` serves the same code during development, with shared searches kept in memory.
 
 ### MusicBrainz through the proxy
 
@@ -44,17 +44,17 @@ A finished search is uploaded (`POST /api/shared/result/<mbid>`) and kept in Clo
 
 Searches saved in a browser before sharing existed (or whose upload failed) are uploaded in the background a few seconds after the page loads (`shareSaved`), one by one, and remembered in localStorage so each goes up once; ones over 90 days old are not sent. An upload keeps the date the search was made (never later than now), so its age shows when it is offered, and it never replaces a newer one.
 
-The home page lists the last searches by date (`GET /api/shared/recent`), and the playlist wizard uses a shared search from this week before searching an artist itself.
+The home page lists the last searches by date (`GET /api/shared/recent`, at most 24). When a band is added to a search, a search of that band shared by anyone this week, at that level or deeper, is used instead of searching it (`bandSearch` in `useResearch.ts`).
 
 Anyone can upload, so nothing uploaded is trusted:
 
 - `sanitizeResult` rebuilds the result field by field: known fields only, bounded text and lists, known roles and sources, and links only over https to known services. It runs on the server before saving and again in the browser after downloading.
 - The artist must exist on MusicBrainz, whose name and details replace the uploader's; the time it finished can be earlier than the upload but never later than now.
-- Its songs are checked on the sources (`server/verify.ts`): a random sample of up to 30 songs with an Apple Music track. On MusicBrainz (songs with a MusicBrainz recording, one search): the recording exists, has that title and, for a song of theirs (lead, featured, as a member, of their band), credits the artist or one of the artists related to them (other names, bands). On Apple Music (one lookup per storefront): the track exists, has that title and, for a song of theirs, names the artist (its name, aliases or related artists). At least 80% of the checks must pass (real searches fail a few: a track Apple took down, a featuring Apple does not write); otherwise the upload is refused. MusicBrainz not answering refuses it for now (503); Apple Music not answering skips its part.
+- Its songs are checked on the sources (`server/verify.ts`): a random sample of up to 30 songs with an Apple Music track. On MusicBrainz (songs with a MusicBrainz recording, one search): the recording exists, has that title and, for a song of theirs (lead, featured, as a member, of their band), credits the artist or one of the artists related to them (other names, bands). On Apple Music (one lookup per storefront): the track exists, has that title and, for a song of theirs, names the artist (its name, aliases or related artists). At least 80% of the checks must pass (real searches fail a few: a track Apple took down, a featuring Apple does not write); otherwise the upload is refused. From Cloudflare, MusicBrainz often answers "busy" (its addresses are shared with many sites), so each MusicBrainz request is asked up to 4 times with longer pauses (`mbGet`); still not answering refuses the upload for now (503), and the browser tries again twice in the same visit (after 1 and 3 minutes), then on the next visit. Apple Music not answering skips its part.
 - Each address may upload 30 a day, refused uploads included (counted under a daily hash of the address, deleted after 2 days).
 - A shared search is only replaced by a better one (`replaces`): a newer engine, a deep search over a quick one, and otherwise a newer one at most every 6 hours. A quick search never replaces a deep one under a week old.
 - Deezer's and Discogs' data are not shared (their terms): the Deezer link and copies and every Discogs credit are left out.
-- A shared search expires 90 days after it was last replaced (KV `expirationTtl`), and the recent list drops what is older, so the free 1 GB never fills up.
+- A shared search expires 90 days after the search it holds was made (KV `expirationTtl`), and the recent list drops what is older, so the free 1 GB never fills up.
 
 What the sample cannot catch is a search that is mostly right: up to a fifth of songs that are not the artist's could still go through. It shows as "another visitor's search", and "Search again" replaces it.
 
@@ -77,15 +77,40 @@ The engine collects **observations** ("MusicBrainz says recording X credits this
    - songs with only such a link are turned into the exact track, or stop counting.
 7. **Apple-only songs.** Tracks in the artist's Apple catalogue that no other source knows are added with Apple Music as their source (a release too new for MusicBrainz, a featuring credited only in the title). Only tracks clearly of this artist count: on a record with an already confirmed song, or by an Apple artist ID that at least two confirmed songs share. This keeps homonyms out.
 
-**Search levels** (`Depth`): *Deep* has no caps and checks songs one by one on Apple Music. *Quick* uses the caps in `QUICK`.
+**Search levels** (`Depth`): *Deep* has no caps and checks songs one by one on Apple Music. *Quick* uses the caps in `QUICK` (`research.ts`), and skips the one-by-one Apple Music searches:
+
+| Cap | Quick |
+|---|---|
+| Identities searched (the artist, aliases, bands) | 20 |
+| Release pages per identity | 80 |
+| Band release pages | 4 |
+| Compositions for other artists looked up | 40 |
+| Loose recording pages | 30 |
+| Release credits looked up | 25 |
+| Deezer searches / checks | 400 / 900 |
+| Genius pages / songs | 8 / 300 |
+| Discogs pages / releases | 5 / 60 |
 
 **Resilience:**
 - Each source has its own queue and pace (`src/lib/http.ts`). Genius runs at 2 requests/s: at ~8/s it blocked the token for 50 minutes.
-- If a source asks to wait more than 90 s, the search goes on without it, says so, and redoes the result the next time it is opened.
+- If a source asks to wait more than 90 s, the search goes on without it and says so. The result records which token sources it had (`configured`), but nothing redoes it on its own any more (every visit starts with the level window): **Search again** fills the gap. The note shown for Genius and Discogs says so.
 - Suggestions in the search box are marked `urgent` and skip the queue and the IndexedDB cache, so they appear at once even during a long search.
 - The queues' waits (and the Deezer and Apple Music workers' pauses) are timed in a Web Worker (`clock.ts`): in a hidden tab the browser slows a page's own timers to one a second, and after 5 minutes to one a minute, which all but stopped a search left in another tab. A worker's timers are not slowed that way.
 
-**Saved results** live in IndexedDB. They are redone automatically after 7 days (`STALE_MS`), and "Search again" ignores the cache to see new releases. Bump `RESULT_VERSION` when the result format changes. When a saved result is opened it is cleaned without a new search (`useResearch.ts`): Deezer media from old versions is dropped (`withoutDeezerMedia`), and after 6 hours so is Discogs data, with the credits and songs that only Discogs supported (`withoutStaleDiscogs`).
+**Saved results** live in IndexedDB (`uad-results`). They are never redone on their own: each visit offers them in the level window with their age, and "Search again" ignores the caches to see new releases. A band's saved search is reused when the band is added to another search for 7 days (`STALE_MS` in `useResearch.ts`). Bump `RESULT_VERSION` (`lib/version.ts`) when the result format changes. When a saved result is opened it is cleaned without a new search (`useResearch.ts`): Deezer media from old versions is dropped (`withoutDeezerMedia`), and after 6 hours so is Discogs data, with the credits and songs that only Discogs supported (`withoutStaleDiscogs`).
+
+### Caches (`src/lib/http.ts`)
+
+| What | Where | How long |
+|---|---|---|
+| MusicBrainz and Genius answers (and the rest by default) | IndexedDB (`uad-http`), keyed by the source's URL | 7 days |
+| iTunes Search API answers | IndexedDB | 30 days |
+| Discogs answers | IndexedDB, and Cloudflare's cache in the proxy | 6 hours |
+| Deezer and Wikidata/Commons answers | memory only, while the page is open | — |
+| MusicBrainz answers through the proxy | Cloudflare's cache | 1 day |
+| Genius answers through the proxy | Cloudflare's cache | 7 days |
+
+Expired answers are deleted (`sweepHttpCache`, a few seconds after the page loads): Discogs' on every load, everything older than 31 days once a day. Suggestions while typing (`urgent`) skip the IndexedDB cache.
 
 ## Merging (`src/lib/merge.ts`)
 
@@ -124,6 +149,8 @@ Playlists are created by importing a CSV into **Soundiiz**, using Soundiiz's own
 title,artist,album,isrc,platform,trackId,duration,addedDate,addedBy,url
 ```
 
+The wizard asks for the songs, the **sound** and the order. With the *Remastered* sound (`remasters.ts`), each song is swapped for its remaster or later re-recording found in the search, or else for a remastered record of the artist on Apple Music looked up when the file is prepared (`appleRemasters`); songs with neither keep their original. A remaster takes its original's place in the order, so both sounds give the same songs in the same order.
+
 At export, each selected song goes through these steps:
 
 1. **Apple's names** (`appleTags`): title, artist and album exactly as Apple Music writes them. Soundiiz matches by name, and MusicBrainz spellings failed.
@@ -139,8 +166,10 @@ At export, each selected song goes through these steps:
    If no candidate passes, the line goes without an ISRC.
 4. **Originals first** (`appleOriginals`). When we only know Apple's clean copy, the original is looked for through its record's barcode. Without a known ISRC, the explicit copy with the same title and version is searched on Deezer, whatever its length, and accepted only on a record with the same name. In "Eaters" the clean mix is 4:21 and the original 3:43. When Deezer cannot lead to it, the artist's album list on Apple Music is checked: the album with the same name that is not the clean copy (Apple's search often hides it), and the track with the same title on it. Apple's clean copy is only used when it is the only one.
 5. **One track order per record** (`appleNow`). Apple often has several albums with the same name and a different order ("JACKBOYS 2" with 17, 18 and 7 tracks: "OUTSIDE" is track 15 on one and 7 on another). When a record's songs come from different editions, or some only link to the album page, they all take their place from its most complete edition, by title (one request per such record).
-5. **Apple track ID and link** in `platform`/`trackId`/`url`.
-6. **Order and parts.** Sorted by the chosen field. Ties go by record and track number. The file is split into parts of 200 songs.
+6. **Apple track ID and link** in `platform`/`trackId`/`url`.
+7. **Order and parts.** Sorted by the chosen field. Ties go by record and track number; ordered by date, each record goes at its first release. The file is split into parts of 200 songs.
+
+The full-data CSV export (not the Soundiiz file) writes a text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return with a leading `'`, so a spreadsheet does not run it as a formula.
 
 
 ## Covers, previews and photos

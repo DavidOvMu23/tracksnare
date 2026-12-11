@@ -22,11 +22,13 @@ Streaming apps show an artist's own releases and a handful of "appears on" recor
 - **Aliases and real names:** "Travi$ Scott", "Ye" / "Kanye West", pseudonyms and other scripts are all the same artist.
 - **Only songs you can actually play:** every song in the list is matched to its exact Apple Music track. Nothing that Apple Music does not have is shown.
 - **No invented collaborations:** a song is only listed when a source credits the artist. Being a member of a band is not enough; there has to be proof they are on that song.
-- **Playlists in one click:** choose which songs (their own, collaborations, productions…), the order (date, title, album, artist, duration or shuffle) and the name. You get a CSV in Soundiiz's own format, split into parts of 200 songs (Soundiiz's free limit).
+- **Playlists in one click:** choose which songs (their own, collaborations, productions…), the sound (*Original* or *Remastered*), the order (date, title, album, artist, duration or shuffle) and the name. You get a CSV in Soundiiz's own format, split into parts of 200 songs (Soundiiz's free limit).
+- **Original or remastered sound:** with *Remastered*, each song goes in its remaster or later re-recording when there is one, and in its original otherwise. Same songs and same order with either.
 - **Add their bands to the search:** before searching, tick any of the artist's bands (Extremoduro for Robe, The Jacksons for Michael Jackson). All the band's songs come in, under *Their bands*, even the ones with no proof the artist is on them. Bands can also be added or removed later with the **Bands** button: only the new band is searched, and not even that if someone searched it this week.
 - **Originals first:** when Apple Music has an explicit original and a clean version, the playlist gets the original. The clean one is only used when it is the only one.
-- **Two search levels:** *Deep* (no limits, every song checked one by one; big artists can take tens of minutes the first time) and *Quick*. First results appear within seconds in both.
-- **Saved and resumable:** results are kept in your browser and reopen instantly. Searches are refreshed after 7 days.
+- **Two search levels:** *Deep* (no limits, every song checked one by one on Apple Music; big artists can take tens of minutes the first time) and *Quick* (fixed caps per step, see [Architecture](docs/ARCHITECTURE.md#the-search-srclibresearchts)). First results appear within seconds in both.
+- **Saved and resumable:** results are kept in your browser. Nothing is redone on its own: each visit to an artist opens a window that offers the saved search (with its age; over a week old, the latest releases may be missing) and the level. **Search again** asks every source anew. An interrupted search resumes from the answers already cached.
+- **Keeps going in the background:** a search left in another tab or a minimised window keeps its pace.
 - **Shared searches:** a finished search is shared, so the next visitor who opens that artist can use it at once: the search window marks it, and they still choose the level and the bands (or search from scratch). The home page lists the artists searched recently.
 - **30-second previews:** play a song from its sheet, next to the official Apple Music badge (previews courtesy of iTunes).
 - **Artist photos** from Wikimedia Commons, each with its author and license (listed on the site's *Photo credits* page).
@@ -45,8 +47,10 @@ artist ──► identity (aliases, real name, bands)                MusicBrainz
        ──► credits and featurings                              Genius (token)
        ──► confirmation: who sings, ISRC, duration             Deezer
        ──► exact track on Apple Music                          iTunes Search API
+       ──► songs only Apple Music knows (clearly the artist's) iTunes Search API
        ──► merged into songs (strict, general rules)           src/lib/merge.ts
        ──► photo, by MusicBrainz ID                            Wikidata → Wikimedia Commons
+       ──► finished search shared with the next visitors       Cloudflare KV (server/shared.ts)
 ```
 
 | Source | Used for | Key needed |
@@ -60,7 +64,7 @@ artist ──► identity (aliases, real name, bands)                MusicBrainz
 | [Genius API](https://docs.genius.com) | Extra credits and featurings | Yes (free) |
 | [Discogs API](https://www.discogs.com/developers) | Production and writing credits (**off by default**: slow) | Yes (free) |
 
-Every request goes through a per-source queue that keeps to that source's rate limit. Answers are cached in IndexedDB for 7 days, so an interrupted search resumes quickly, except where a source's terms say otherwise: Deezer answers are only kept in memory, and Discogs data is never kept or shown more than 6 hours.
+Every request goes through a per-source queue that keeps to that source's rate limit. Answers are cached in the browser (IndexedDB), so an interrupted search resumes quickly: 7 days by default and 30 days for the iTunes Search API, except where a source's terms say otherwise. Deezer answers (and Wikidata's) are only kept in memory while the page is open, and Discogs data is never kept or shown more than 6 hours. Expired answers are deleted from the browser.
 
 When you export a playlist, each song is checked again against Apple Music. The file carries:
 - Apple Music's own spelling of the title, artist and album, so Soundiiz finds the track by name;
@@ -71,7 +75,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the details.
 
 ## Quick start
 
-Requirements: [Node.js](https://nodejs.org) 20+ or [Bun](https://bun.sh) (the repository has a `bun.lock`).
+Requirements: [Bun](https://bun.sh) (the repository has a `bun.lock`) or [Node.js](https://nodejs.org) 22.12+ with npm. Vite alone runs on Node 20.19+, but the test runner (Vitest 5) needs 22.12+.
 
 ```bash
 git clone https://github.com/DavidOvMu23/tracksnare.git
@@ -81,7 +85,7 @@ cp .env.example .env # optional: add your free Genius / Discogs keys
 bun run dev          # or: npm run dev → http://127.0.0.1:5173
 ```
 
-It works without any key: MusicBrainz, Deezer and Apple Music need none. With a Genius token you get more credits and featurings.
+It works without any key: MusicBrainz, Deezer and Apple Music need none. With a Genius token you get more credits and featurings. The development server also serves the `/api` proxy and keeps shared searches in memory (they are lost when it restarts).
 
 ### Environment variables
 
@@ -100,34 +104,49 @@ All of them are optional and **server-side only**. They are read by the proxy (`
 | `bun run test` | Unit tests (Vitest, in `test/`) |
 | `bun run typecheck` | TypeScript check |
 | `bun run build` | Type check + production build into `dist/` |
-| `LIVE=1 bunx vitest run --testTimeout=900000` | Optional: a real search (MusicBrainz live, Deezer stubbed) run in Node, for checking engine changes. Takes minutes. `MBID=<artist mbid>` picks the artist |
+| `bun run preview` | Serves the built `dist/`. It has no `/api` proxy: MusicBrainz is asked directly, and Genius, the trending chart and shared searches are missing |
+| `LIVE=1 bunx vitest run --testTimeout=900000` | Optional: a real search (MusicBrainz live, Deezer stubbed) run in Node, for checking engine changes (`scripts/live.spec.ts`). Takes minutes. `MBID=<artist mbid>` picks the artist |
 
 ## Project structure
 
 ```
 src/
-  lib/            the engine and everything without UI
+  lib/            the engine and everything without UI (main files)
     research.ts     the search: phases, queues, progress, Apple Music checks
+    useResearch.ts  the artist page's search: saved, shared and band searches, "Search again"
     merge.ts        observations → songs (merging rules, dates, confidence)
+    bands.ts        an artist's search joined with their bands' searches
     apple.ts        Apple Music matching, catalogue, track checks at export
     clean.ts        ISRC choice for the playlist file, original vs clean versions
+    remasters.ts    the "Remastered" sound of the playlist
     exporters.ts    CSV/JSON/M3U files, the Soundiiz playlist file, playlist order
     filters.ts      tabs, filters, availability per platform
     http.ts         per-source request queues, retries, IndexedDB cache
+    clock.ts        waits timed in a Web Worker (not slowed in a background tab)
+    store.ts        saved results (IndexedDB) and recent artists (localStorage)
+    shared.ts       shared searches: sanitising, which one replaces which
+    sharedClient.ts uploading and downloading shared searches
     photo.ts        artist photos from Wikidata / Wikimedia Commons, with their credits
     sources.ts      MusicBrainz and Deezer wrappers, artist search
     extra-sources.ts Genius and Discogs parsers
     i18n.ts         Spanish and English UI texts, translation of engine messages
+    version.ts      RESULT_VERSION, the saved result format
     types.ts        shared types
   components/     React components (search box, playlist wizard, song sheet…)
   pages/          Home, Artist, Legal, Licenses and Photo credits pages
   three/          three.js scenes (home wave, artist orbit)
-server/proxy.ts   the token proxy and the Apple Music chart (shared by dev and production)
-functions/api/    Cloudflare Pages Function that serves the proxy in production (own site only)
+server/
+  proxy.ts        the token proxy, the MusicBrainz relay and the Apple Music chart
+  shared.ts       shared searches in Cloudflare KV (upload limits, recent list)
+  verify.ts       checks an uploaded search's songs on MusicBrainz and Apple Music
+functions/api/    Cloudflare Pages Function that serves server/ in production (own site only)
 public/           static files: _headers (security headers), brand/ (Apple Music badges and icon)
-test/             unit tests
+scripts/          the optional live search (live.spec.ts)
+test/             unit tests (Vitest)
 docs/             architecture and deployment guides
 ```
+
+`vite.config.ts` serves the same `server/` code during development.
 
 ## Deploying
 
@@ -137,8 +156,10 @@ Tracksnare is a static site plus one small serverless function. It deploys for f
 
 - **No discography is guaranteed to be 100 % complete.** A song only appears if some source credits the artist on it. Uncredited vocals that no database records cannot be found.
 - **Apple Music only, for now.** YouTube Music, Amazon Music and Tidal have no free API that could confirm a song. The code for them is still there (`ACTIVE_PLATFORMS` in `src/lib/types.ts`) for when that changes.
-- **Spotify support is planned and in progress.** Spotify's platform limits us a lot: creating an app needs a Premium account, and an app in development mode only works for 5 users. We are looking for a way around this. Ideas are welcome in the issues.
+- **Spotify support is planned** (there is no Spotify code yet). Spotify's platform limits us a lot: creating an app needs a Premium account, and an app in development mode only works for 5 users. We are looking for a way around this. Ideas are welcome in the issues.
 - **Big artists take time on a Deep search.** MusicBrainz allows one request per second and the iTunes Search API about 20 per minute.
+- **A Quick search can miss songs** of artists with very large discographies: it stops each step at a fixed cap.
+- **Shared searches are checked by sample.** Before a search is shared, a random sample of its songs is checked on MusicBrainz and Apple Music; a search that is mostly right but partly wrong can still get through. It is marked as another visitor's search, and **Search again** replaces it.
 - **Playlists depend on Soundiiz's free plan:** 200 songs per playlist, and free transfers are sometimes paused for a while when its servers are busy.
 
 ## Contributing
@@ -158,7 +179,7 @@ The site has a legal notice and privacy policy (`#/legal`), the licenses of the 
 - **Wikimedia Commons:** author, license (linked) and source for every photo, noted as cropped.
 - **Discogs:** the notice it asks for, "Data provided by Discogs" next to its data, nothing older than 6 hours.
 - **Genius:** official API only, credits only (no lyrics), no logo.
-- **Proxy:** answers only Tracksnare's own pages, so the private tokens are not an open relay.
+- **Proxy:** answers only Tracksnare's own pages, and limits how many Genius and Discogs requests each address can send per minute, so the private tokens are not an open relay.
 
 ## Credits
 

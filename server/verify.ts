@@ -17,6 +17,22 @@ import type { ResearchResult, Role, Song } from '../src/lib/types.ts';
 export const SAMPLE = 30;
 export const MIN_SHARE = 0.8;
 
+/**
+ * MusicBrainz from Cloudflare: its servers share their addresses with many other sites, so
+ * MusicBrainz often answers "busy" (503; about half the requests in a test of December 2026),
+ * and an upload refused for that never reached "Recently searched". Asked again a few times, with
+ * longer pauses (waiting costs Cloudflare no CPU time). `waits` is changed by the tests.
+ */
+export const mbRetry = { waits: [1100, 2000, 4000] };
+export async function mbGet(fetcher: typeof fetch, url: string, ua: string): Promise<Response | null> {
+  for (let i = 0; ; i++) {
+    const res = await fetcher(url, { headers: { 'user-agent': ua, accept: 'application/json' } }).catch(() => null);
+    const busy = !res || res.status === 429 || res.status >= 500;
+    if (!busy || i >= mbRetry.waits.length) return res;
+    await new Promise((ok) => setTimeout(ok, mbRetry.waits[i]));
+  }
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Roles where the song is theirs: its credit names them, or one of their other names or bands. */
 const THEIRS: Role[] = ['main', 'featured', 'group', 'band'];
@@ -73,12 +89,9 @@ export async function verifySongs(r: ResearchResult, mbid: string, artist: MbArt
   if (withRec.length) {
     const q = withRec.map(([, id]) => `rid:${id}`).join(' OR ');
     const url = `https://musicbrainz.org/ws/2/recording?query=${encodeURIComponent(q)}&limit=100&fmt=json`;
-    let res = await fetcher(url, { headers: { 'user-agent': ua, accept: 'application/json' } }).catch(() => null);
     // MusicBrainz asks for a second between requests (the artist was just asked).
-    if (res?.status === 503) {
-      await new Promise((ok) => setTimeout(ok, 1100));
-      res = await fetcher(url, { headers: { 'user-agent': ua, accept: 'application/json' } }).catch(() => null);
-    }
+    await new Promise((ok) => setTimeout(ok, mbRetry.waits[0] ?? 0));
+    const res = await mbGet(fetcher, url, ua);
     if (!res?.ok) return 'unavailable';
     const data = (await res.json().catch(() => null)) as { recordings?: { id: string; title?: string; 'artist-credit'?: { artist?: { id?: string } }[] }[] } | null;
     if (!data) return 'unavailable';

@@ -4,7 +4,7 @@ What is planned or being considered. Ideas and help are welcome: open an issue.
 
 ## Next
 
-- **Spotify support (in progress).** Spotify's platform limits us a lot: creating an app needs a Premium account, and an app in development mode only works for 5 users. We are looking for a free way to confirm songs and create playlists on Spotify. If you know one, open an issue.
+- **Spotify support.** There is no Spotify code yet. Spotify's platform limits us a lot: creating an app needs a Premium account, and an app in development mode only works for 5 users. We are looking for a free way to confirm songs and create playlists on Spotify. If you know one, open an issue.
 
 ## Later
 

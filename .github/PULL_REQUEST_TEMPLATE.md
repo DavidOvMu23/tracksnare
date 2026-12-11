@@ -14,4 +14,4 @@
 - [ ] New or changed rules have a test
 - [ ] UI texts are in `src/lib/i18n.ts`, in both Spanish and English
 - [ ] No keys or tokens reach the browser bundle
-- [ ] If the saved result format changed, `RESULT_VERSION` was bumped
+- [ ] If the saved result format changed, `RESULT_VERSION` (`src/lib/version.ts`) was bumped
