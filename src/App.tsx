@@ -15,7 +15,8 @@ const PhotoCredits = lazy(() => import('./pages/PhotoCredits'));
 function route() {
   const m = location.hash.match(/^#\/artista\/([0-9a-f-]{36})/);
   // `?compartida`: from "Recently searched", that search opens at once (no level window).
-  if (m) return { page: 'artist' as const, mbid: m[1], openShared: /[?&]compartida\b/.test(location.hash) };
+  // `?guardada`: from "Your artists", the search saved in this browser opens at once.
+  if (m) return { page: 'artist' as const, mbid: m[1], openShared: /[?&]compartida\b/.test(location.hash), openSaved: /[?&]guardada\b/.test(location.hash) };
   if (location.hash.startsWith('#/licencias')) return { page: 'licenses' as const };
   if (location.hash.startsWith('#/fotos')) return { page: 'photos' as const };
   return location.hash.startsWith('#/legal') ? { page: 'legal' as const } : { page: 'home' as const };
@@ -40,7 +41,7 @@ export default function App() {
     <>
       <Topbar showSearch={r.page !== 'home'} />
       <Suspense fallback={<div className="page-loading" aria-busy="true" />}>
-        {r.page === 'artist' ? <Artist key={r.mbid + (r.openShared ? "?compartida" : "")} mbid={r.mbid} openShared={r.openShared} /> : r.page === 'legal' ? <Legal /> : r.page === 'licenses' ? <Licenses /> : r.page === 'photos' ? <PhotoCredits /> : <Home />}
+        {r.page === 'artist' ? <Artist key={r.mbid + (r.openShared ? '?compartida' : '') + (r.openSaved ? '?guardada' : '')} mbid={r.mbid} openShared={r.openShared} openSaved={r.openSaved} /> : r.page === 'legal' ? <Legal /> : r.page === 'licenses' ? <Licenses /> : r.page === 'photos' ? <PhotoCredits /> : <Home />}
       </Suspense>
       <div className="bottom-fade" aria-hidden="true" />
     </>

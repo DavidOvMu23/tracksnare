@@ -164,7 +164,7 @@ export default function Home() {
             </div>
             <div className="recent-grid">
               {recent.map((a) => (
-                <a key={a.mbid} className="card reveal" href={`#/artista/${a.mbid}`} onPointerMove={tilt} onPointerLeave={untilt}>
+                <a key={a.mbid} className="card reveal" href={`#/artista/${a.mbid}?guardada`} onPointerMove={tilt} onPointerLeave={untilt}>
                   <button
                     className="remove"
                     aria-label={t.removeArtist(a.name)}
