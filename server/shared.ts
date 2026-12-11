@@ -5,11 +5,13 @@
  *   POST /api/shared/result/<mbid> a visitor's finished search
  *
  * Anyone can upload, so an upload is rebuilt field by field (sanitizeResult), its artist must
- * exist on MusicBrainz (whose name wins), each address may upload a few a day, and a shared
- * search is only replaced by a better or newer one.
+ * exist on MusicBrainz (whose name wins), a sample of its songs is checked on MusicBrainz and Apple
+ * Music (server/verify.ts), each address may upload a few a day (refused uploads count too), and a
+ * shared search is only replaced by a better or newer one.
  */
 import { countShown, isMbid, sanitizeResult, SHARED_COUNT, SHARED_FRESH_MS, type SharedSummary } from '../src/lib/shared.ts';
 import { RESULT_VERSION } from '../src/lib/version.ts';
+import { verifySongs, type MbArtist } from './verify.ts';
 
 /** The part of Cloudflare's KV this uses (the dev server passes an in-memory one). */
 export interface KV {
@@ -101,11 +103,14 @@ export async function handleShared(req: { method: string; path: string; body?: s
   }
   const clean = sanitizeResult(raw, mbid, RESULT_VERSION);
   if (!clean || !clean.songs.length) return reply({ error: 'not a search' }, 400);
+  // Counted before anything is asked of the sources: refused uploads count too.
+  await kv.put(who, String(used + 1), { expirationTtl: 2 * DAY / 1000 });
 
-  // The artist must exist; its name and details are MusicBrainz's, not the uploader's.
-  const mbRes = await fetcher(`https://musicbrainz.org/ws/2/artist/${mbid}?fmt=json`, { headers: { 'user-agent': UA, accept: 'application/json' } }).catch(() => null);
+  // The artist must exist; its name and details are MusicBrainz's, not the uploader's (its other
+  // names and bands are what its songs are checked against).
+  const mbRes = await fetcher(`https://musicbrainz.org/ws/2/artist/${mbid}?inc=aliases+artist-rels&fmt=json`, { headers: { 'user-agent': UA, accept: 'application/json' } }).catch(() => null);
   if (!mbRes?.ok) return reply({ error: mbRes?.status === 404 ? 'unknown artist' : 'musicbrainz unavailable' }, mbRes?.status === 404 ? 400 : 503);
-  const mbArtist = (await mbRes.json()) as { name?: string; disambiguation?: string; type?: string };
+  const mbArtist = (await mbRes.json()) as MbArtist;
   if (!mbArtist.name) return reply({ error: 'unknown artist' }, 400);
   clean.artist = { ...clean.artist, name: mbArtist.name, disambiguation: mbArtist.disambiguation || undefined, type: mbArtist.type ?? clean.artist.type };
   // When it finished: never later than now (a search cannot pass itself off as newer than it
@@ -119,8 +124,11 @@ export async function handleShared(req: { method: string; path: string; body?: s
 
   const meta: Meta = { depth: clean.depth ?? 'deep', finishedAt: clean.finishedAt, version: clean.version };
   const prev = JSON.parse((await kv.get(`meta:${mbid}`)) ?? 'null') as Meta | null;
-  await kv.put(who, String(used + 1), { expirationTtl: 2 * DAY / 1000 });
   if (!replaces(prev, meta)) return reply({ kept: 'previous' }, 200);
+  // Its songs, checked on the sources (only when it would be kept).
+  const verdict = await verifySongs(clean, mbid, mbArtist, fetcher, UA);
+  if (verdict === 'unavailable') return reply({ error: 'musicbrainz unavailable' }, 503);
+  if (verdict === 'bad') return reply({ error: 'songs not verified' }, 400);
 
   await kv.put(`result:${mbid}`, JSON.stringify(clean), ttl);
   await kv.put(`meta:${mbid}`, JSON.stringify(meta), ttl);

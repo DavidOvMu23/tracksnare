@@ -50,12 +50,13 @@ Anyone can upload, so nothing uploaded is trusted:
 
 - `sanitizeResult` rebuilds the result field by field: known fields only, bounded text and lists, known roles and sources, and links only over https to known services. It runs on the server before saving and again in the browser after downloading.
 - The artist must exist on MusicBrainz, whose name and details replace the uploader's; the time it finished can be earlier than the upload but never later than now.
-- Each address may upload 30 a day (counted under a daily hash of the address, deleted after 2 days).
+- Its songs are checked on the sources (`server/verify.ts`): a random sample of up to 30 songs with an Apple Music track. On MusicBrainz (songs with a MusicBrainz recording, one search): the recording exists, has that title and, for a song of theirs (lead, featured, as a member, of their band), credits the artist or one of the artists related to them (other names, bands). On Apple Music (one lookup per storefront): the track exists, has that title and, for a song of theirs, names the artist (its name, aliases or related artists). At least 80% of the checks must pass (real searches fail a few: a track Apple took down, a featuring Apple does not write); otherwise the upload is refused. MusicBrainz not answering refuses it for now (503); Apple Music not answering skips its part.
+- Each address may upload 30 a day, refused uploads included (counted under a daily hash of the address, deleted after 2 days).
 - A shared search is only replaced by a better one (`replaces`): a newer engine, a deep search over a quick one, and otherwise a newer one at most every 6 hours. A quick search never replaces a deep one under a week old.
 - Deezer's and Discogs' data are not shared (their terms): the Deezer link and copies and every Discogs credit are left out.
 - A shared search expires 90 days after it was last replaced (KV `expirationTtl`), and the recent list drops what is older, so the free 1 GB never fills up.
 
-What cannot be checked is whether the songs are real: someone could still upload a made-up search of an artist nobody had shared yet. It shows as "another visitor's search", and "Search again" replaces it.
+What the sample cannot catch is a search that is mostly right: up to a fifth of songs that are not the artist's could still go through. It shows as "another visitor's search", and "Search again" replaces it.
 
 ## The search (`src/lib/research.ts`)
 

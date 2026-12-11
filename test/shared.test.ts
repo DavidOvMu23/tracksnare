@@ -96,7 +96,22 @@ describe('the shared-search server', () => {
     const m = new Map<string, string>();
     return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v) };
   };
-  const mb = (status = 200, name = 'Robe Iniesta') => (async () => new Response(JSON.stringify({ name, type: 'Person' }), { status })) as unknown as typeof fetch;
+  // MusicBrainz (the artist, its recordings) and Apple Music (its tracks), as the server asks them.
+  const REC = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const BAND = '44444444-4444-4444-4444-444444444444';
+  type Src = { recordings?: { id: string; title: string; credit: string }[]; tracks?: { trackId: number; trackName: string; artistName: string }[]; recordingStatus?: number };
+  const mb = (status = 200, name = 'Robe Iniesta', src: Src = {}) =>
+    (async (url: string) => {
+      if (url.includes('itunes.apple.com')) {
+        const tracks = src.tracks ?? [{ trackId: 2, trackName: 'Song A', artistName: 'Robe' }];
+        return new Response(JSON.stringify({ results: tracks }));
+      }
+      if (url.includes('/recording?')) {
+        const recs = src.recordings ?? [{ id: REC, title: 'Song A', credit: MBID }];
+        return new Response(JSON.stringify({ recordings: recs.map((r) => ({ id: r.id, title: r.title, 'artist-credit': [{ artist: { id: r.credit } }] })) }), { status: src.recordingStatus ?? 200 });
+      }
+      return new Response(JSON.stringify({ name, type: 'Person', aliases: [{ name: 'Robe' }], relations: [{ 'target-type': 'artist', artist: { id: BAND, name: 'Extremoduro' } }] }), { status });
+    }) as unknown as typeof fetch;
   const post = (store: KV, body: unknown, fetcher = mb(), ip = '1.2.3.4') => handleShared({ method: 'POST', path: `result/${MBID}`, body: JSON.stringify(body), ip }, store, fetcher);
 
   it('saves a search, with MusicBrainz\'s name, and lists it as recent', async () => {
@@ -162,6 +177,35 @@ describe('the shared-search server', () => {
     for (let i = 0; i < 31; i++) last = (await post(store, upload())).status;
     expect(last).toBe(429);
     expect((await post(store, upload(), mb(), '5.6.7.8')).status).toBe(200);
+  });
+  it('checks its songs on MusicBrainz and Apple Music before sharing it', async () => {
+    const real = upload({}, [song({ recordingIds: [REC] })]);
+    expect((await post(kv(), real)).status).toBe(200);
+    // Apple Music links to other tracks, or to another artist's song.
+    expect((await post(kv(), real, mb(200, 'Robe Iniesta', { tracks: [{ trackId: 2, trackName: 'Spam', artistName: 'Robe' }] }))).status).toBe(400);
+    expect((await post(kv(), real, mb(200, 'Robe Iniesta', { tracks: [{ trackId: 2, trackName: 'Song A', artistName: 'Someone Else' }] }))).status).toBe(400);
+    // A MusicBrainz recording of someone else, or one that does not exist.
+    expect((await post(kv(), real, mb(200, 'Robe Iniesta', { recordings: [{ id: REC, title: 'Song A', credit: '99999999-9999-9999-9999-999999999999' }] }))).status).toBe(400);
+    expect((await post(kv(), real, mb(200, 'Robe Iniesta', { recordings: [] }))).status).toBe(400);
+    // Their band's song, credited to the band; a song they only produced, credited to another.
+    const band = song({ recordingIds: [REC], roles: ['band'], credits: [{ ...song().credits[0], role: 'band' }] });
+    expect((await post(kv(), upload({}, [band]), mb(200, 'Robe Iniesta', { recordings: [{ id: REC, title: 'Song A', credit: BAND }], tracks: [{ trackId: 2, trackName: 'Song A', artistName: 'Extremoduro' }] }))).status).toBe(200);
+    const produced = song({ recordingIds: [REC], roles: ['production'], credits: [{ ...song().credits[0], role: 'production' }] });
+    expect((await post(kv(), upload({}, [produced]), mb(200, 'Robe Iniesta', { recordings: [{ id: REC, title: 'Song A', credit: BAND.replace(/4/g, '5') }], tracks: [{ trackId: 2, trackName: 'Song A', artistName: 'Other' }] }))).status).toBe(200);
+    // MusicBrainz not answering: not shared now (asked again later).
+    expect((await post(kv(), real, mb(200, 'Robe Iniesta', { recordingStatus: 500 }))).status).toBe(503);
+  });
+  it('a few songs failing the check is fine (a track Apple took down)', async () => {
+    const songs = Array.from({ length: 10 }, (_, i) => song({ id: `s${i}`, apple: { ...song().apple, url: `https://music.apple.com/es/album/x/1?i=${100 + i}` } }));
+    const tracks = songs.slice(1).map((_, i) => ({ trackId: 101 + i, trackName: 'Song A', artistName: 'Robe' }));
+    expect((await post(kv(), upload({}, songs), mb(200, 'Robe Iniesta', { tracks }))).status).toBe(200);
+    expect((await post(kv(), upload({}, songs), mb(200, 'Robe Iniesta', { tracks: tracks.slice(0, 5) }))).status).toBe(400);
+  });
+  it('refused uploads count against the daily limit', async () => {
+    const store = kv();
+    const bad = mb(200, 'Robe Iniesta', { tracks: [] });
+    for (let i = 0; i < 30; i++) await post(store, upload(), bad);
+    expect((await post(store, upload())).status).toBe(429);
   });
   it('says so when it is not set up', async () => {
     expect((await handleShared({ method: 'GET', path: 'recent' }, undefined)).status).toBe(503);
