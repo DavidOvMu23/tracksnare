@@ -194,10 +194,11 @@ export function useResearch(mbid: string, openShared = false, openSaved = false)
       // (`saved`) and another visitor's (`shared`) are offered: each opens at once when picked.
       const mine = saved?.finishedAt && saved.version >= RESULT_VERSION ? saved : null;
       setSaved(mine);
-      // Opened from "Your artists": the search saved here, as it was made, at once (it is already
-      // on screen). The link becomes the artist's own, so reloading asks again like any visit.
+      // Opened from "Your artists": the search saved here at once (it is already on screen), when
+      // there is nothing to choose. With bands the window still asks: with them or the artist alone.
+      // The link becomes the artist's own, so reloading asks again like any visit.
       if (openSaved && !chosen.current) history.replaceState(null, '', `#/artista/${mbid}`);
-      if (openSaved && mine && !chosen.current) chosen.current = true;
+      if (openSaved && mine && !mine.bands?.length && !chosen.current) chosen.current = true;
       const other = await loadShared(mbid, shared.signal);
       if (cancelled) return;
       setOffer(other?.finishedAt ? other : null);
