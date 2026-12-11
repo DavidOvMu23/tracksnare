@@ -90,12 +90,18 @@ describe('unifyCredits', () => {
   });
 });
 
-import { sameTitle } from '../src/lib/research';
-describe('sameTitle (to trust an ISRC hit on Deezer)', () => {
+import { isrcTitleFits } from '../src/lib/research';
+describe('isrcTitleFits (to trust an ISRC hit on Deezer)', () => {
   it('rejects a different song under a wrong ISRC', () => {
-    expect(sameTitle('Monterey Bay Waves V', 'Champions')).toBe(false);
-    expect(sameTitle('Champions', 'Champions')).toBe(true);
-    expect(sameTitle('GASS (feat. Travis Scott)', 'GASS')).toBe(true);
+    expect(isrcTitleFits('Monterey Bay Waves V', 'Champions')).toBe(false);
+    expect(isrcTitleFits('Champions', 'Champions')).toBe(true);
+    expect(isrcTitleFits('GASS (feat. Travis Scott)', 'GASS')).toBe(true);
+  });
+  it('lets one title add words, never letters to a word', () => {
+    expect(isrcTitleFits('Song', 'Song Part II')).toBe(true);
+    expect(isrcTitleFits('A', 'Amor')).toBe(false);
+    expect(isrcTitleFits('Am', 'Amor castúo')).toBe(false);
+    expect(isrcTitleFits('P**a', 'Puta')).toBe(true);
   });
 });
 

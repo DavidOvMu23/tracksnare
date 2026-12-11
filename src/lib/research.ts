@@ -1,13 +1,23 @@
 import { mapRelationship, roleInArtistCredit, type MBCredit } from './credits';
 import { buildSongs, isProperRelease, type DeezerMatch, type Observation } from './merge';
 import type { CleanPick } from './clean';
-import { key, nameId, parseTitle, splitNames } from './normalize';
+import { fold, key, nameId, parseTitle, sameTitle, splitNames } from './normalize';
 
-/** Same song title, ignoring featurings, versions, punctuation and case. */
-export const sameTitle = (a = '', b = '') => {
-  const x = parseTitle(a).baseKey;
-  const y = parseTitle(b).baseKey;
-  return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x));
+/**
+ * Whether a track found by ISRC has the song's title (an ISRC in a database can be wrong: a
+ * Boiler Room cut of "Champions" carried the code of an ocean-sounds track). Featurings, versions,
+ * punctuation and case ignored; one title may add words at the end of the other ("Song" and "Song
+ * Part II"), never letters to a word ("A" is not "Amor"); Deezer's asterisks stand for letters.
+ * Not normalize.ts's `sameTitle`, which is exact.
+ */
+export const isrcTitleFits = (a = '', b = '') => {
+  const x = parseTitle(a);
+  const y = parseTitle(b);
+  if (!x.baseKey || !y.baseKey) return false;
+  if (x.baseKey === y.baseKey || sameTitle(x.base, y.base) || sameTitle(y.base, x.base)) return true;
+  const words = (t: string) => fold(t).split(/[^a-z0-9$]+/).filter(Boolean);
+  const [p, q] = [words(x.base), words(y.base)].sort((m, n) => m.length - n.length);
+  return p.length > 0 && p.every((w, i) => w === q[i]);
 };
 import { AppleIndex, appleArtistSongs, appleByUpc, albumDateOf, appleCatalog, appleOnlySongs, appleSearch, appleTags, deadAppleLinks, toMatch, type AppleMatch, type AppleTags, type AppleTrack } from './apple';
 import { apiStatus, discogs, discogsIdFrom, discogsObservations, genius, geniusObservations, geniusSlugFrom, sameArtistBySongs } from './extra-sources';
@@ -276,7 +286,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
         isrc = i;
         // ISRCs in databases are sometimes wrong (a Boiler Room cut of "Champions" carries the
         // code of an ocean-sounds track): the title has to match too.
-        if (t?.id && !sameTitle(t.title, job.title)) t = null;
+        if (t?.id && !isrcTitleFits(t.title, job.title)) t = null;
         if (t?.id) break;
       }
       dzChecked++;
