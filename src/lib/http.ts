@@ -1,4 +1,6 @@
 import { createStore, del, get, promisifyRequest, set } from 'idb-keyval';
+// Waits timed in a worker: a hidden tab does not slow the queues down (clock.ts).
+import { sleep } from './clock';
 
 /**
  * Network layer that runs in the visitor's browser.
@@ -51,7 +53,6 @@ const lanes: Record<string, Lane> = {
   wiki: { gap: 200, last: 0, waiting: [], pauseUntil: 0 },
 };
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Waits for this lane's turn (one at a time, at the lane's pace). Urgent requests (the artist

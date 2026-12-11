@@ -1,6 +1,7 @@
 import { albumKey, key, nameId, oneTypo, parseTitle, sameTitle, splitNames } from './normalize';
 import { cleanUrl, itunes, matchItunes, type ItunesTrack } from './platforms';
 import type { Song } from './types';
+import { sleep } from './clock';
 import { isProperRelease } from './merge';
 
 /**
@@ -276,7 +277,7 @@ export async function appleTags(songs: Song[], signal?: AbortSignal): Promise<Ma
           if (signal?.aborted) throw e;
           return [];
         }
-        await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+        await sleep(2000 * (i + 1));
       }
     }
   };

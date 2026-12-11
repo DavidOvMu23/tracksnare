@@ -22,6 +22,7 @@ export const isrcTitleFits = (a = '', b = '') => {
 import { AppleIndex, appleArtistSongs, appleByUpc, albumDateOf, appleCatalog, appleOnlySongs, appleSearch, appleTags, deadAppleLinks, toMatch, type AppleMatch, type AppleTags, type AppleTrack } from './apple';
 import { apiStatus, discogs, discogsIdFrom, discogsObservations, genius, geniusObservations, geniusSlugFrom, sameArtistBySongs } from './extra-sources';
 import { isBlocked, requestCounts } from './http';
+import { sleep } from './clock';
 import { cleanUrl, matchDeezer } from './platforms';
 import { ARTIST_INC, dz, mb } from './sources';
 import { artistPhoto } from './photo';
@@ -247,7 +248,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
       const job = dzQueue.shift();
       if (!job) {
         if (dzStop) break;
-        await new Promise((r) => setTimeout(r, 250));
+        await sleep(250);
         continue;
       }
       if ('song' in job) {
@@ -507,7 +508,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
       // Once the rest of the search is over, the round still running shows its counter.
       await appleRound(false, (m) => appleFinal && step('verify', 0.975, m));
       // A new round every few seconds at most: each one rebuilds the song list.
-      if (!appleFinal) await new Promise((r) => setTimeout(r, Math.max(1000, 5000 - (Date.now() - t0))));
+      if (!appleFinal) await sleep(Math.max(1000, 5000 - (Date.now() - t0)));
     }
   })();
   appleWorker.catch(() => {}); // an abort is reported by the main flow

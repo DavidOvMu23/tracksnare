@@ -83,6 +83,7 @@ The engine collects **observations** ("MusicBrainz says recording X credits this
 - Each source has its own queue and pace (`src/lib/http.ts`). Genius runs at 2 requests/s: at ~8/s it blocked the token for 50 minutes.
 - If a source asks to wait more than 90 s, the search goes on without it, says so, and redoes the result the next time it is opened.
 - Suggestions in the search box are marked `urgent` and skip the queue and the IndexedDB cache, so they appear at once even during a long search.
+- The queues' waits (and the Deezer and Apple Music workers' pauses) are timed in a Web Worker (`clock.ts`): in a hidden tab the browser slows a page's own timers to one a second, and after 5 minutes to one a minute, which all but stopped a search left in another tab. A worker's timers are not slowed that way.
 
 **Saved results** live in IndexedDB. They are redone automatically after 7 days (`STALE_MS`), and "Search again" ignores the cache to see new releases. Bump `RESULT_VERSION` when the result format changes. When a saved result is opened it is cleaned without a new search (`useResearch.ts`): Deezer media from old versions is dropped (`withoutDeezerMedia`), and after 6 hours so is Discogs data, with the credits and songs that only Discogs supported (`withoutStaleDiscogs`).
 
