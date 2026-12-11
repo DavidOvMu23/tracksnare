@@ -22,6 +22,16 @@ describe('matchItunes', () => {
     expect(matchItunes({ ...juguete, durationMs: undefined }, [r('Jugete de Amor', 'Extrechinato y Tu', 270_760)], true)).toBeUndefined();
     expect(matchItunes({ ...song, baseTitle: 'Parte 1' }, [r('Parte 2')])).toBeUndefined();
   });
+  it('names the artist in whole words, never inside another name', () => {
+    const robe = { baseTitle: 'Amor', version: undefined, mainArtists: ['Robe'], featuredArtists: [], durationMs: 200_000 };
+    expect(matchItunes(robe, [r('Amor', 'Roberto Carlos', 201_000)])).toBeUndefined();
+    expect(matchItunes({ ...robe, mainArtists: ['Eve'] }, [r('Amor', 'Steve Aoki', 201_000)])).toBeUndefined();
+    expect(matchItunes(robe, [r('Amor', 'Robe & Extremoduro', 201_000)])).toBeTruthy();
+    expect(matchItunes({ ...robe, mainArtists: ['JID'] }, [r('Amor', 'J.I.D', 201_000)])).toBeTruthy();
+    expect(matchItunes({ ...robe, mainArtists: ['AC/DC'] }, [r('Amor', 'AC/DC', 201_000)])).toBeTruthy();
+    expect(matchItunes({ ...robe, mainArtists: ['Travis Scott'] }, [r('Amor', 'Travis Scott, Drake', 201_000)])).toBeTruthy();
+    expect(matchItunes({ ...robe, mainArtists: ['Simon & Garfunkel'] }, [r('Amor', 'Simon & Garfunkel', 201_000)])).toBeTruthy();
+  });
   it('needs a known duration to be sure', () => {
     expect(matchItunes({ ...song, durationMs: undefined }, [r('One More Time')])).toBeUndefined();
   });

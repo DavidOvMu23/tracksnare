@@ -1,5 +1,5 @@
 import { fetchJson } from './http';
-import { albumKey, durationsClose, key, oneTypo, parseTitle, sameTitle } from './normalize';
+import { albumKey, durationsClose, key, namedIn, oneTypo, parseTitle, sameTitle } from './normalize';
 import type { Song } from './types';
 
 /**
@@ -35,8 +35,8 @@ export function matchItunes(song: Wanted, results: ItunesTrack[], allowUnknownDu
     const typo = oneTypo(p.baseKey, titleKey) && !!song.durationMs && !!r.trackTimeMillis && durationsClose(song.durationMs, r.trackTimeMillis, 1500);
     if (p.baseKey !== titleKey && !sameTitle(p.base, song.baseTitle) && !typo) return false;
     if ((p.version ? key(p.version) : '') !== versionKey) return false;
-    const credit = key(r.artistName);
-    if (!artistKeys.some((a) => credit.includes(a))) return false;
+    // The artist by name, in whole words ("Robe" is not in "Roberto Carlos").
+    if (!artistKeys.some((a) => namedIn(r.artistName, a))) return false;
     // Without a known duration (Genius has none) only an exact title + version + artist match is accepted.
     if (!song.durationMs) return allowUnknownDuration;
     return !!r.trackTimeMillis && durationsClose(song.durationMs, r.trackTimeMillis, 4000);

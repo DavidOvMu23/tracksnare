@@ -45,6 +45,24 @@ export function oneTypo(a: string, b: string): boolean {
   return da.length <= 1 && db.length <= 1 && !/[0-9]/.test(da + db);
 }
 
+/**
+ * Whether a credit ("Robe & Extremoduro", "J.I.D", "Travis Scott, Drake") names the artist whose
+ * `key` is `nameKey`: whole words of it, never part of a word ("Robe" is not in "Roberto Carlos",
+ * nor "Eve" in "Steve Aoki").
+ */
+export function namedIn(credit: string, nameKey: string): boolean {
+  if (!nameKey) return false;
+  const words = fold(credit).replace(/&/g, ' and ').split(/[^a-z0-9$]+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    let joined = '';
+    for (let j = i; j < words.length && joined.length < nameKey.length; j++) {
+      joined += words[j];
+      if (joined === nameKey) return true;
+    }
+  }
+  return false;
+}
+
 /** Like `key` for names, but names in other scripts (トラヴィス・スコット) are kept instead of emptied. */
 export function nameId(s: string): string {
   return key(s) || s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
