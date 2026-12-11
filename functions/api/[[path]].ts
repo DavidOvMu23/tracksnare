@@ -22,6 +22,7 @@ export const onRequestGet = async ({ request, env }: { request: Request; env: Pr
   }
   const cache = (caches as unknown as { default: Cache }).default;
   // "Search again" asks for a fresh answer (`fresh=1`): the cache is skipped, then refreshed.
+  // What reaches Genius and Discogs, fresh or not, counts against the address's limit (handleApi).
   const fresh = url.searchParams.has('fresh');
   const keyUrl = new URL(url);
   keyUrl.searchParams.delete('fresh');
@@ -33,7 +34,7 @@ export const onRequestGet = async ({ request, env }: { request: Request; env: Pr
     res.headers.set(CACHE_HEADER, 'hit');
     return res;
   }
-  const res = await handleApi(url, env);
+  const res = await handleApi(url, env, request.headers.get('cf-connecting-ip') ?? undefined);
   const cacheable = res.ok || (res.status === 404 && url.pathname.startsWith('/api/musicbrainz/'));
   if (cacheable && !url.pathname.endsWith('/status')) await cache.put(key, res.clone());
   return res;

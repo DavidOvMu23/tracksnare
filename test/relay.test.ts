@@ -119,3 +119,28 @@ describe('relay (browser)', () => {
     expect(failed).not.toHaveBeenCalled();
   });
 });
+
+import { UPSTREAM_PER_MINUTE, upstreamAllowed } from '../server/proxy';
+describe('relay limit', () => {
+  it('an address may send Genius and Discogs only so many requests a minute', async () => {
+    const t = Date.UTC(2026, 11, 11, 12, 0, 5);
+    for (let i = 0; i < UPSTREAM_PER_MINUTE.genius; i++) expect(upstreamAllowed('1.1.1.1', 'genius', t)).toBe(true);
+    expect(upstreamAllowed('1.1.1.1', 'genius', t)).toBe(false);
+    // Another address, another source, the next minute: their own count.
+    expect(upstreamAllowed('2.2.2.2', 'genius', t)).toBe(true);
+    expect(upstreamAllowed('1.1.1.1', 'discogs', t)).toBe(true);
+    expect(upstreamAllowed('1.1.1.1', 'genius', t + 60_000)).toBe(true);
+  });
+  it('past it, the answer is "come back in a while" and Genius is not asked', async () => {
+    const upstream = vi.fn(async () => answer({ ok: 1 }));
+    vi.stubGlobal('fetch', upstream);
+    const url = new URL('https://x.dev/api/genius/search?q=robe');
+    let last: Response | undefined;
+    for (let i = 0; i <= UPSTREAM_PER_MINUTE.genius; i++) last = await handleApi(url, { GENIUS_TOKEN: 't' }, '9.9.9.9');
+    expect(last!.status).toBe(429);
+    expect(last!.headers.get('retry-after')).toBe('30');
+    expect(upstream).toHaveBeenCalledTimes(UPSTREAM_PER_MINUTE.genius);
+    // Without an address (development): not limited.
+    expect((await handleApi(url, { GENIUS_TOKEN: 't' })).status).toBe(200);
+  });
+});

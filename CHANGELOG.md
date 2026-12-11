@@ -9,7 +9,7 @@ Notable changes to Tracksnare. Dates are when the change landed on `main`.
 
 ### Security
 - **Shared searches are checked before they are shared:** anyone can upload a search, and a made-up one (songs that are not the artist's, Apple Music links to other tracks) reached every visitor who opened that artist, its "Recently searched" card and their playlists. The server now checks a random sample of up to 30 songs on MusicBrainz (the recording exists, has that title and credits the artist, one of their other names or bands) and on Apple Music (the track exists, has that title and names them); at least 80% of the checks must pass. Refused uploads count against the address's 30 a day.
-
+- **The proxy's tokens are not a free relay:** the check that a request comes from Tracksnare's own page relies on headers any script can send, so the Genius and Discogs tokens could be used from anywhere, fast enough to get them blocked for every visitor (Genius blocked the token for ~50 minutes at ~8 requests a second). Each address may now send at most 150 requests a minute to Genius and 80 to Discogs through it (answers from Cloudflare's cache do not count); past that it is told to come back in 30 seconds. A search stays well below.
 - **No formulas in the CSV export:** a title starting with `=`, `+`, `-` or `@` (MusicBrainz and Genius are open to edits, and shared searches come from anyone) was written as it was, and a spreadsheet opening the song list ran it as a formula. Such cells now start with `'` in the full-data CSV; the playlist file for Soundiiz keeps titles as they are.
 
 ### Fixed

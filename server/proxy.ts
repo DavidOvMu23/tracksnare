@@ -70,7 +70,29 @@ async function chartArtists() {
   return chart?.artists;
 }
 
-export async function handleApi(url: URL, env: ProxyEnv): Promise<Response> {
+/**
+ * Requests one address may send to Genius and Discogs per minute (answers from Cloudflare's cache
+ * do not count). The app's own pace stays below (Genius one every 0.5 s, Discogs one a second);
+ * a script using the tokens through here does not: Genius blocked the token for ~50 minutes at
+ * ~8 requests a second, for every visitor. Counted per server instance, which is enough against
+ * one address hammering it (a Cloudflare rate-limiting rule would count across all of them).
+ */
+export const UPSTREAM_PER_MINUTE = { genius: 150, discogs: 80 } as const;
+const used = new Map<string, { minute: number; n: number }>();
+export function upstreamAllowed(who: string, source: keyof typeof UPSTREAM_PER_MINUTE, now = Date.now()): boolean {
+  const minute = Math.floor(now / 60_000);
+  if (used.size > 5000) for (const [k, v] of used) if (v.minute !== minute) used.delete(k);
+  const k = `${source}:${who}`;
+  const u = used.get(k);
+  if (!u || u.minute !== minute) {
+    used.set(k, { minute, n: 1 });
+    return true;
+  }
+  return ++u.n <= UPSTREAM_PER_MINUTE[source];
+}
+
+/** `who`: the visitor's address, for the Genius and Discogs limit (none: not limited, as in development). */
+export async function handleApi(url: URL, env: ProxyEnv, who?: string): Promise<Response> {
   const path = url.pathname.replace(/^\/api\/?/, '');
   if (path === 'status') return json({ genius: !!env.GENIUS_TOKEN, discogs: !!env.DISCOGS_TOKEN });
 
@@ -107,6 +129,11 @@ export async function handleApi(url: URL, env: ProxyEnv): Promise<Response> {
 
   const token = source === 'genius' ? env.GENIUS_TOKEN : env.DISCOGS_TOKEN;
   if (!token) return json({ error: `${source} not configured` }, 503);
+  if (who && !upstreamAllowed(who, source)) {
+    const res = json({ error: 'too many requests' }, 429);
+    res.headers.set('retry-after', '30');
+    return res;
+  }
 
   const upstream = new URL(source === 'genius' ? `https://api.genius.com/${sub}` : `https://api.discogs.com/${sub}`);
   url.searchParams.forEach((v, k) => k !== 'fresh' && upstream.searchParams.set(k, v));
