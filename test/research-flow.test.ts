@@ -75,7 +75,19 @@ vi.mock('../src/lib/sources', async (orig) => ({
     return path.startsWith('search') ? { data: [] } : null;
   },
 }));
-vi.mock('../src/lib/extra-sources', async (orig) => ({ ...(await orig<typeof import('../src/lib/extra-sources')>()), apiStatus: async () => ({ genius: false, discogs: false }) }));
+// Genius, off unless a test turns it on: an artist called "Robe" there, with the songs given.
+const G = { on: false, songs: [] as string[] };
+const geniusSong = (id: number, title: string) => ({ id, title, url: `https://genius.com/x-${id}`, primary_artist: { id: 7, name: 'Robe' }, featured_artists: [], producer_artists: [], writer_artists: [], media: [] });
+vi.mock('../src/lib/extra-sources', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/extra-sources')>()),
+  apiStatus: async () => ({ genius: G.on, discogs: false }),
+  genius: async (path: string) => {
+    if (path.startsWith('search')) return { response: { hits: [{ result: { primary_artist: { id: 7, name: 'Robe', url: 'https://genius.com/artists/Robe' } } }] } };
+    if (path.startsWith('artists/7/songs')) return { response: { songs: G.songs.map((t, i) => ({ id: 70 + i, title: t })), next_page: null } };
+    const id = Number(path.match(/^songs\/(\d+)/)?.[1]);
+    return id ? { response: { song: geniusSong(id, G.songs[id - 70]) } } : null;
+  },
+}));
 vi.mock('../src/lib/photo', () => ({ artistPhoto: async () => undefined }));
 vi.mock('../src/lib/apple', async (orig) => ({
   ...(await orig<typeof import('../src/lib/apple')>()),
@@ -168,5 +180,21 @@ describe('the whole search', () => {
     const alone = artistOnly(both);
     expect(alone.songs.map((s) => s.title).sort()).toEqual(['Band Song 2', 'Guest Song', 'Song A']);
     expect(alone.bands).toEqual([]);
+  });
+
+  it("a Genius artist with their name is theirs only if its songs are songs MusicBrainz found", async () => {
+    G.on = true;
+    try {
+      // A homonym: none of its songs is his.
+      G.songs = ['Foreign Hit', 'Other Hit'];
+      let titles = (await run()).result.songs.map((s) => s.title);
+      expect(titles).not.toContain('Foreign Hit');
+      // Him: his songs are there, so the one only Genius knows comes in too.
+      G.songs = ['Song A', 'Guest Song', 'Genius Only'];
+      titles = (await run()).result.songs.map((s) => s.title);
+      expect(titles).toContain('Genius Only');
+    } finally {
+      G.on = false;
+    }
   });
 });

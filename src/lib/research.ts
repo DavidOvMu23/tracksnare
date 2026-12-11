@@ -10,7 +10,7 @@ export const sameTitle = (a = '', b = '') => {
   return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x));
 };
 import { AppleIndex, appleArtistSongs, appleByUpc, albumDateOf, appleCatalog, appleOnlySongs, appleSearch, appleTags, deadAppleLinks, toMatch, type AppleMatch, type AppleTags, type AppleTrack } from './apple';
-import { apiStatus, discogs, discogsIdFrom, discogsObservations, genius, geniusObservations } from './extra-sources';
+import { apiStatus, discogs, discogsIdFrom, discogsObservations, genius, geniusObservations, geniusSlugFrom, sameArtistBySongs } from './extra-sources';
 import { isBlocked, requestCounts } from './http';
 import { cleanUrl, matchDeezer } from './platforms';
 import { ARTIST_INC, dz, mb } from './sources';
@@ -507,6 +507,11 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
   const extra = { done: 0, total: 0 };
   const persons = identities.filter((i) => i.kind !== 'group');
 
+  // MusicBrainz's songs are in (its releases and loose recordings): a Genius artist found only
+  // by name is checked against them.
+  let songsFoundNow!: () => void;
+  const songsFound = new Promise<void>((ok) => (songsFoundNow = ok));
+
   const discogsTask = (async () => {
     if (!status.discogs) return;
     const ids = new Set(persons.map((i) => discogsIdFrom(lookups.get(i.id)?.relations)).filter((x): x is number => !!x));
@@ -546,12 +551,26 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
 
   const geniusTask = (async () => {
     if (!status.genius) return;
-    // The Genius artist whose name matches exactly (main name and aliases with music of their own).
+    // The Genius artist of each name (main name and aliases with music of their own): the page
+    // MusicBrainz links when it links one; otherwise the one with that exact name, only if enough
+    // of its songs are songs MusicBrainz found of them (a homonym's are not).
     const gids = new Set<number>();
     for (const ident of persons) {
       const r = await genius<any>(`search?q=${encodeURIComponent(ident.name)}&per_page=20`, signal).catch(() => null);
-      const hit = (r?.response?.hits ?? []).map((h: any) => h.result?.primary_artist).find((a: any) => a && key(a.name) === key(ident.name));
-      if (hit) gids.add(hit.id);
+      const found: any[] = (r?.response?.hits ?? []).map((h: any) => h.result?.primary_artist).filter(Boolean);
+      const slug = geniusSlugFrom(lookups.get(ident.id)?.relations);
+      // (A link to a page Genius has since renamed finds nothing: then by name, checked.)
+      const linked = slug && found.find((a) => String(a.url ?? '').toLowerCase().endsWith(`/artists/${slug}`));
+      if (linked) {
+        gids.add(linked.id);
+        continue;
+      }
+      const hit = found.find((a) => key(a.name) === key(ident.name));
+      if (!hit || gids.has(hit.id)) continue;
+      await songsFound;
+      const page = await genius<any>(`artists/${hit.id}/songs?per_page=50&page=1&sort=popularity`, signal).catch(() => null);
+      const known = new Set(observations.filter((o) => o.credit?.evidence.source === 'musicbrainz').map((o) => parseTitle(o.title).baseKey));
+      if (sameArtistBySongs((page?.response?.songs ?? []).map((x: any) => x.title ?? ''), known)) gids.add(hit.id);
     }
     // The other names too, but a Genius page with that name counts only if it says it is the
     // same person (the main name among its alternate names): "T. Scott" may be someone else.
@@ -694,6 +713,7 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
   }
 
   queueSearches();
+  songsFoundNow();
 
   // ---------- 3. Direct credits (producer, vocals, mix…) ----------
   step('credits', 0.62, 'Buscando producciones, colaboraciones y otros créditos…');

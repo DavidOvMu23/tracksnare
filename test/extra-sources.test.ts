@@ -98,3 +98,18 @@ describe('Genius samples', () => {
     expect(gObs({ ...song, featured_artists: [{ id: 5, name: 'Travis Scott' }] }, new Set([5])).map((o) => o.credit?.role)).toEqual(['featured']);
   });
 });
+
+import { geniusSlugFrom, sameArtistBySongs } from '../src/lib/extra-sources';
+describe('which Genius artist is theirs', () => {
+  it('the page MusicBrainz links', () => {
+    expect(geniusSlugFrom([{ type: 'lyrics', url: { resource: 'https://genius.com/artists/Travis-scott' } }])).toBe('travis-scott');
+    expect(geniusSlugFrom([{ type: 'discogs', url: { resource: 'https://www.discogs.com/artist/1' } }])).toBeUndefined();
+  });
+  it('otherwise, one whose songs are theirs', () => {
+    const known = new Set(['songa', 'guestsong', 'other']);
+    expect(sameArtistBySongs(['Song A', 'Guest Song (feat. X)', 'New'], known)).toBe(true);
+    expect(sameArtistBySongs(['Song A', 'Foreign Hit'], known)).toBe(false);
+    expect(sameArtistBySongs(['Song A'], new Set(['songa']))).toBe(true);
+    expect(sameArtistBySongs(['Anything'], new Set())).toBe(true);
+  });
+});

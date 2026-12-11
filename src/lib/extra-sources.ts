@@ -1,6 +1,7 @@
 import type { MBCredit } from './credits';
 import { fetchJson, wantsFresh } from './http';
 import type { Observation } from './merge';
+import { parseTitle } from './normalize';
 import type { PlatformLinks, Release, Role } from './types';
 
 /**
@@ -47,6 +48,25 @@ export function discogsIdFrom(relations: any[] = []): number | undefined {
     if (r.type === 'discogs' && m) return Number(m[1]);
   }
   return undefined;
+}
+
+/** The Genius page linked to an artist on MusicBrainz ("https://genius.com/artists/Travis-scott" → "travis-scott"). */
+export function geniusSlugFrom(relations: any[] = []): string | undefined {
+  for (const r of relations) {
+    const m = String(r.url?.resource ?? '').match(/genius\.com\/artists\/([^/?#]+)/i);
+    if (m) return decodeURIComponent(m[1]).toLowerCase();
+  }
+  return undefined;
+}
+
+/**
+ * Whether a Genius artist found by name is the artist: enough of its songs (its most popular
+ * page) are songs MusicBrainz already found of them. A homonym has none of them.
+ */
+export function sameArtistBySongs(geniusTitles: string[], known: Set<string>): boolean {
+  if (!known.size) return true;
+  const hits = new Set(geniusTitles.map((t) => parseTitle(t).baseKey).filter((k) => k && known.has(k))).size;
+  return hits >= Math.min(2, known.size);
 }
 
 /** Discogs credit role → our role. Unknown roles are ignored (never guessed). */
