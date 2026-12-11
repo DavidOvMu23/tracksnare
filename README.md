@@ -22,14 +22,14 @@ Streaming apps show an artist's own releases and a handful of "appears on" recor
 - **Aliases and real names:** "Travi$ Scott", "Ye" / "Kanye West", pseudonyms and other scripts are all the same artist.
 - **Only songs you can actually play:** every song in the list is matched to its exact Apple Music track. Nothing that Apple Music does not have is shown.
 - **No invented collaborations:** a song is only listed when a source credits the artist. Being a member of a band is not enough; there has to be proof they are on that song.
-- **Playlists in one click:** choose which songs (their own, collaborations, productions…), the sound (*Original* or *Remastered*), the order (date, title, album, artist, duration or shuffle) and the name. You get a CSV in Soundiiz's own format, split into parts of 200 songs (Soundiiz's free limit).
+- **Playlists in one click:** choose which songs (their own, collaborations, productions…), the sound (*Original* or *Remastered*), the order (date, title, album, artist, duration or shuffle) and the name. Ordered by date, each record goes at its first release, with its songs in track order. You get a CSV in Soundiiz's own format, split into parts of 200 songs (Soundiiz's free limit at the time of writing).
 - **Original or remastered sound:** with *Remastered*, each song goes in its remaster or later re-recording when there is one, and in its original otherwise. Same songs and same order with either.
 - **Add their bands to the search:** before searching, tick any of the artist's bands (Extremoduro for Robe, The Jacksons for Michael Jackson). All the band's songs come in, under *Their bands*, even the ones with no proof the artist is on them. Bands can also be added or removed later with the **Bands** button: only the new band is searched, and not even that if someone searched it this week.
 - **Originals first:** when Apple Music has an explicit original and a clean version, the playlist gets the original. The clean one is only used when it is the only one.
 - **Two search levels:** *Deep* (no limits, every song checked one by one on Apple Music; big artists can take tens of minutes the first time) and *Quick* (fixed caps per step, see [Architecture](docs/ARCHITECTURE.md#the-search-srclibresearchts)). First results appear within seconds in both.
 - **Saved and resumable:** results are kept in your browser. Nothing is redone on its own. Opening an artist from *Your artists* on the home page shows your search at once (when you added bands, it asks whether to show them); otherwise a window offers the saved search (with its age; over a week old, the latest releases may be missing) and the level. **Search again** asks every source anew. An interrupted search resumes from the answers already cached.
 - **Keeps going in the background:** a search left in another tab or a minimised window keeps its pace.
-- **Shared searches:** a finished search is shared, so the next visitor who opens that artist can use it at once: the search window marks it, and they still choose the level and the bands (or search from scratch). The home page lists the artists searched recently.
+- **Shared searches:** a finished search is shared, so the next visitor who opens that artist can use it at once: the search window marks it, and they still choose the level and the bands (or search from scratch). The home page lists the artists searched recently, and a card there opens that search directly. Before a search is shared, the server checks the artist and a sample of its songs on MusicBrainz and Apple Music. It holds music data only, nothing about who searched.
 - **30-second previews:** play a song from its sheet, next to the official Apple Music badge (previews courtesy of iTunes).
 - **Artist photos** from Wikimedia Commons, each with its author and license (listed on the site's *Photo credits* page).
 - **What's trending:** the home page suggests the artists of Apple Music's most-played chart.
@@ -160,7 +160,7 @@ Tracksnare is a static site plus one small serverless function. It deploys for f
 - **Big artists take time on a Deep search.** MusicBrainz allows one request per second and the iTunes Search API about 20 per minute.
 - **A Quick search can miss songs** of artists with very large discographies: it stops each step at a fixed cap.
 - **Shared searches are checked by sample.** Before a search is shared, a random sample of its songs is checked on MusicBrainz and Apple Music; a search that is mostly right but partly wrong can still get through. It is marked as another visitor's search, and **Search again** replaces it.
-- **Playlists depend on Soundiiz's free plan:** 200 songs per playlist, and free transfers are sometimes paused for a while when its servers are busy.
+- **Playlists depend on Soundiiz's free plan:** 200 songs per playlist at the time of writing, and free transfers are sometimes paused for a while when its servers are busy. Its limits can change.
 
 ## Contributing
 
@@ -171,6 +171,8 @@ Contributions are welcome: bug reports, missing songs (with the artist and song)
 [MIT](LICENSE). Song data comes from the services listed above and stays subject to their own terms.
 
 ## Legal and attribution
+
+**Privacy, in short:** no accounts, cookies or analytics. Searches, preferences and the API cache stay in your browser. A finished search is shared without anything about you. To limit abuse, your IP address is used to count your uploads for a day, pseudonymised with a random key that changes every day and deleted after 2 days, and to limit requests to Genius and Discogs per minute, in memory only. You can exercise your rights of access, rectification, erasure, restriction and objection by email. Details in [PRIVACY.md](PRIVACY.md).
 
 The site has a legal notice and privacy policy (`#/legal`), the licenses of the bundled libraries (`#/licencias`, generated at build time) and the credits of every artist photo shown (`#/fotos`). In short, what Tracksnare does to respect each source's terms:
 
