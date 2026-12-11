@@ -4,7 +4,7 @@ Tracksnare has no accounts and no analytics, and keeps no personal data on its s
 
 ## What stays in your browser
 
-- **Your searches and their results** (IndexedDB), and a cache of the answers from the music APIs: up to 7 days, 6 hours for Discogs, and none for Deezer, whose answers are only kept in memory while the page is open.
+- **Your searches and their results** (IndexedDB), and a cache of the answers from the music APIs: up to 7 days (a month for Apple Music's), 6 hours for Discogs, and none for Deezer, whose answers are only kept in memory while the page is open. Answers past that are deleted from your browser (Discogs' on every visit, the rest once a day).
 - **Your preferences:** language, search depth, playlist order, recent artists, and which Wikimedia photo belongs to each artist (localStorage).
 
 They never leave your device, except a finished search (below). You can delete them by clearing the site's data in your browser.

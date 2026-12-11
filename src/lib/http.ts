@@ -196,6 +196,39 @@ if (typeof indexedDB !== 'undefined' && typeof localStorage !== 'undefined' && !
   }, 5000);
 }
 
+/** Longest any answer is used (Apple Music's, a month): older ones are only taking space. */
+const MAX_TTL = 31 * DAY;
+/** Discogs' terms: none of its data kept more than 6 hours. */
+const DISCOGS_TTL = 6 * 60 * 60 * 1000;
+const SWEPT = 'uad-http-swept';
+
+/**
+ * Deletes saved answers that can no longer be used: Discogs ones over 6 hours old (its terms; on
+ * every visit, a small range), and any over a month old (once a day: it reads the whole store).
+ * Expired answers were only ignored, so the store grew for ever and kept Discogs data for good.
+ */
+export async function sweepHttpCache(now = Date.now()) {
+  const sweep = (range: IDBKeyRange | null, maxAge: number) =>
+    cache('readwrite', (store) => {
+      const req = store.openCursor(range);
+      req.onsuccess = () => {
+        const c = req.result;
+        if (!c) return;
+        const t = (c.value as { t?: number } | undefined)?.t;
+        if (typeof t !== 'number' || now - t > maxAge) c.delete();
+        c.continue();
+      };
+      return promisifyRequest(store.transaction);
+    });
+  await sweep(IDBKeyRange.bound('/api/discogs/', '/api/discogs/\uffff'), DISCOGS_TTL);
+  const last = Number(localStorage.getItem(SWEPT) ?? 0);
+  if (now - last > DAY) {
+    await sweep(null, MAX_TTL);
+    localStorage.setItem(SWEPT, String(now));
+  }
+}
+if (typeof indexedDB !== 'undefined' && typeof localStorage !== 'undefined') setTimeout(() => void sweepHttpCache().catch(() => {}), 8000);
+
 export function fetchJson<T = any>(url: string, opts: FetchOptions): Promise<T | null> {
   const body = opts.body === undefined ? undefined : JSON.stringify(opts.body);
   return cachedIn(opts.lane, body ? `${url} ${body}` : url, opts.ttlMs ?? 7 * DAY, async () => {
