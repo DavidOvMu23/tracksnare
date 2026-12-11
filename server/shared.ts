@@ -22,6 +22,8 @@ export interface KV {
 const MAX_BYTES = 20 * 1024 * 1024; // KV allows 25 MiB a value
 const UPLOADS_PER_DAY = 30;
 const RECENT_MAX = 24;
+/** Cards of the recent list recounted per request (see GET recent). */
+export const RECOUNT_PER_REQUEST = 2;
 const DAY = 24 * 60 * 60 * 1000;
 /** A shared search is deleted 90 days after it was last replaced (KV's free space is 1 GB). */
 export const SHARED_TTL_DAYS = 90;
@@ -63,19 +65,22 @@ export async function handleShared(req: { method: string; path: string; body?: s
   if (req.method === 'GET' && req.path === 'recent') {
     const list = (JSON.parse((await kv.get('recent')) ?? '[]') as SharedSummary[]).filter(alive);
     // Counted the old way: counted again from the search kept, once, so the card says what the
-    // page shows when it is opened.
+    // page shows when it is opened. A few per request (each is a whole search to read, and a
+    // request has little CPU time): the rest on the next ones, a minute apart (the list's cache).
     let changed = false;
+    let budget = RECOUNT_PER_REQUEST;
     for (const x of list) {
       if (x.counted === SHARED_COUNT) continue;
+      if (budget-- <= 0) break;
       const kept = await kv.get(`result:${x.mbid}`);
-      if (!kept) continue;
       try {
-        x.songs = countShown(JSON.parse(kept));
-        x.counted = SHARED_COUNT;
-        changed = true;
+        // Its search is gone (expired): nothing to count it from, and not looked for again.
+        if (kept) x.songs = countShown(JSON.parse(kept));
       } catch {
         // Unreadable: left as it was.
       }
+      x.counted = SHARED_COUNT;
+      changed = true;
     }
     if (changed) await kv.put('recent', JSON.stringify(list));
     return reply({ artists: list.map(({ counted: _, ...x }) => x) }, 200, 60);

@@ -1,6 +1,6 @@
 /** Searches shared between visitors: what an upload may carry, and what the server keeps. */
 import { describe, expect, it } from 'vitest';
-import { handleShared, replaces, type KV } from '../server/shared';
+import { handleShared, RECOUNT_PER_REQUEST, replaces, type KV } from '../server/shared';
 import { safeUrl, sanitizeResult, SHARED_FRESH_MS } from '../src/lib/shared';
 import { RESULT_VERSION } from '../src/lib/version';
 
@@ -132,6 +132,16 @@ describe('the shared-search server', () => {
     expect(recent.artists).toMatchObject([{ mbid: MBID, songs: 1 }]);
     expect(recent.artists[0].counted).toBeUndefined();
     expect(JSON.parse(store.m.get('recent')!)[0].songs).toBe(1);
+  });
+  it('recounts only a few cards per request, the rest on the next ones', async () => {
+    const store = kv();
+    const ids = Array.from({ length: 5 }, (_, i) => `${i}${MBID.slice(1)}`);
+    for (const id of ids) store.m.set(`result:${id}`, JSON.stringify(sanitizeResult(upload({ artist: { ...upload().artist, mbid: id } }), id, RESULT_VERSION)));
+    store.m.set('recent', JSON.stringify(ids.map((mbid) => ({ mbid, name: 'x', songs: 99, depth: 'deep', finishedAt: Date.now() }))));
+    const recount = async () => (await (await handleShared({ method: 'GET', path: 'recent' }, store)).json()).artists.map((a: { songs: number }) => a.songs);
+    expect(await recount()).toEqual([...Array(RECOUNT_PER_REQUEST).fill(1), ...Array(5 - RECOUNT_PER_REQUEST).fill(99)]);
+    await recount();
+    expect(await recount()).toEqual(Array(5).fill(1));
   });
   it('a search saved earlier keeps its date, expires 90 days after it, and goes in the list by date', async () => {
     const ttls = new Map<string, number | undefined>();
