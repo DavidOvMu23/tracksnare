@@ -23,6 +23,19 @@ const STALE_MS = 7 * 24 * 60 * 60 * 1000;
  * this week when there is one (at the level asked or deeper), otherwise searched now, then saved
  * and shared under the band alone. `fresh` ("Search again") always searches it anew.
  */
+/**
+ * Saves a band's own search (`r`, the band alone) under the band. When the search saved there is
+ * one the visitor made of the band with its own bands, it stays that: its band part is the new one,
+ * joined again with its bands' saved searches (left as it was when one of those is missing).
+ */
+export async function saveBand(id: string, r: ResearchResult) {
+  const saved = await loadResult(id);
+  if (!saved?.bands?.length) return saveResult(r);
+  const asked = { ...r, bands: saved.bands };
+  const joined = await rejoined(asked, loadResult);
+  if (joined !== asked) await saveResult(joined);
+}
+
 async function bandSearch(
   id: string,
   level: Depth,
@@ -38,12 +51,12 @@ async function bandSearch(
     if (usable(saved, STALE_MS)) return artistOnly(saved);
     const other = await loadShared(id, signal);
     if (usable(other, SHARED_FRESH_MS)) {
-      void saveResult(other);
+      void saveBand(id, other);
       return other;
     }
   }
   const r = await research(id, { signal, depth: level, onPartial, onProgress });
-  await saveResult(r);
+  await saveBand(id, r);
   void shareResult(r);
   return r;
 }
