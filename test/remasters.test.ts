@@ -55,6 +55,16 @@ describe('order by date', () => {
     expect(order.slice(0, 3).sort()).toEqual(['Jesucristo García', 'La hoguera', 'Romperás']);
     expect(order.slice(3)).toEqual(['Desidia', 'Sin dios ni amo']);
   });
+  it("Genius's date of a record only counts when no other source dates it", () => {
+    const rel = (id: string, title: string, date: string) => ({ id, title, date, secondary: [] });
+    // Genius dates "L8 To The Party, Vol. 3" by a leak (January 2023); Apple Music, by its release.
+    const cover = { ...song('Call Out My Name', { date: '2025-02-18', apple: apple(910, 'L8 To The Party, Vol. 3') }), releases: [rel('genius-album:1', 'L8 To The Party, Vol. 3', '2023-01-26'), rel('apple:x', 'L8 To The Party, Vol. 3', '2025-02-18')] };
+    const between = { ...song('Dollhouse', { date: '2024-06-01', apple: apple(911, 'The Idol') }), releases: [rel('m1', 'The Idol', '2024-06-01')] };
+    // A record only Genius dates keeps that date.
+    const onlyGenius = { ...song('Elastic Heart', { date: '2014-01-01', apple: apple(912, 'Catching Fire') }), releases: [rel('genius-album:2', 'Catching Fire', '2013-11-19')] };
+    const order = sortSongs([cover, between, onlyGenius], { by: 'date', desc: false }).map((s) => s.title);
+    expect(order).toEqual(['Elastic Heart', 'Dollhouse', 'Call Out My Name']);
+  });
 });
 
 import { withRecordDates } from '../src/lib/merge';

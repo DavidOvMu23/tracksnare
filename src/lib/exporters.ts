@@ -124,9 +124,11 @@ export function sortSongs(songs: Song[], order: PlaylistOrder = DEFAULT_ORDER): 
       const name = albumKey(k.replace(/#[^#]*$/, ''));
       // Releases of another record with the same name do not count.
       const own = new Set(list.map((x) => x.album?.groupId).filter((g): g is string => !!g));
-      const first = list
-        .flatMap((x) => x.releases.filter((r) => r.date && albumKey(r.title) === name && (!r.groupId || !own.size || own.has(r.groupId))).map((r) => r.date!))
-        .sort()[0];
+      const named = list.flatMap((x) => x.releases.filter((r) => r.date && albumKey(r.title) === name && (!r.groupId || !own.size || own.has(r.groupId))));
+      // Genius's album date is often the first leak's ("L8 To The Party, Vol. 3": January 2023 on
+      // Genius, out in February 2025): it only counts when no other source dates the record.
+      const sure = named.filter((r) => !r.id.startsWith('genius-album:'));
+      const first = (sure.length ? sure : named).map((r) => r.date!).sort()[0];
       const n = new Map<string, number>();
       for (const x of list) if (x.date) n.set(x.date, (n.get(x.date) ?? 0) + 1);
       const most = [...n].sort((x, y) => y[1] - x[1] || y[0].localeCompare(x[0]))[0]?.[0];
