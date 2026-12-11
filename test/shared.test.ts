@@ -1,6 +1,6 @@
 /** Searches shared between visitors: what an upload may carry, and what the server keeps. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { handleShared, RECOUNT_PER_REQUEST, replaces, type KV } from '../server/shared';
+import { handleShared, hashed, RECOUNT_PER_REQUEST, replaces, type KV } from '../server/shared';
 import { safeUrl, sanitizeResult, SHARED_FRESH_MS } from '../src/lib/shared';
 import { RESULT_VERSION } from '../src/lib/version';
 import { mbRetry } from '../server/verify';
@@ -234,6 +234,22 @@ describe('the shared-search server', () => {
     const bad = mb(200, 'Robe Iniesta', { tracks: [] });
     for (let i = 0; i < 30; i++) await post(store, upload(), bad);
     expect((await post(store, upload())).status).toBe(429);
+  });
+  it("an uploader's address is kept only under a secret key of the day, never as a plain hash", async () => {
+    const store = kv();
+    await post(store, upload(), mb(), '1.2.3.4');
+    await post(store, upload(), mb(), '1.2.3.4');
+    const day = new Date().toISOString().slice(0, 10);
+    const rates = [...store.m.keys()].filter((k) => k.startsWith('rate:'));
+    // One count for the address (both uploads), and the day's key next to it.
+    expect(rates).toHaveLength(1);
+    expect(store.m.get(rates[0])).toBe('2');
+    expect(store.m.get(`ratekey:${day}`)).toMatch(/^[0-9a-f]{64}$/);
+    // Not the plain hash anyone could recompute from the address (the code is public).
+    const plain = async (text: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    for (const guess of [`tracksnare:1.2.3.4:${day}`, '1.2.3.4']) expect(rates[0]).not.toContain((await plain(guess)).slice(0, 24));
+    // Another day's key gives another name: yesterday's counts cannot be matched to today's.
+    expect(await hashed('1.2.3.4', kv())).not.toBe(rates[0].slice('rate:'.length));
   });
   it('says so when it is not set up', async () => {
     expect((await handleShared({ method: 'GET', path: 'recent' }, undefined)).status).toBe(503);

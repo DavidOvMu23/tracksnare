@@ -52,10 +52,27 @@ export function replaces(prev: Meta | null, next: Meta): boolean {
   return next.finishedAt - prev.finishedAt > 6 * 60 * 60 * 1000;
 }
 
-/** The address of the uploader, hashed: only used to count uploads, for a day. */
-async function hashed(ip: string) {
-  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`tracksnare:${ip}:${new Date().toISOString().slice(0, 10)}`));
-  return [...new Uint8Array(d)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
+const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+/**
+ * The day's secret key for the uploaders' addresses: random, made by the first upload of the day,
+ * and deleted with the counts after 2 days. A plain hash of an address can be undone by hashing
+ * every address (there are only about 4 billion, and this code is public); one made with a key
+ * nobody else has cannot, and once the key is gone, not even by whoever holds the counts.
+ */
+async function dayKey(kv: KV): Promise<string> {
+  const name = `ratekey:${new Date().toISOString().slice(0, 10)}`;
+  const kept = await kv.get(name);
+  if (kept) return kept;
+  const key = hex(crypto.getRandomValues(new Uint8Array(32)));
+  await kv.put(name, key, { expirationTtl: 2 * DAY / 1000 });
+  return key;
+}
+
+/** The address of the uploader, pseudonymised with the day's key: only used to count uploads, for a day. */
+export async function hashed(ip: string, kv: KV) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(await dayKey(kv)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip))).slice(0, 24);
 }
 
 const UA = 'Tracksnare/1.0 (+https://github.com/DavidOvMu23/tracksnare)';
@@ -96,7 +113,7 @@ export async function handleShared(req: { method: string; path: string; body?: s
 
   if (!req.body || req.body.length > MAX_BYTES) return reply({ error: 'too large' }, 413);
   // A few uploads a day per address.
-  const who = `rate:${await hashed(req.ip ?? 'unknown')}`;
+  const who = `rate:${await hashed(req.ip ?? 'unknown', kv)}`;
   const used = Number((await kv.get(who)) ?? 0);
   if (used >= UPLOADS_PER_DAY) return reply({ error: 'too many uploads' }, 429, 0, { 'retry-after': '3600' });
 

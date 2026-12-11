@@ -13,7 +13,7 @@ They never leave your device, except a finished search (below). You can delete t
 
 When you finish searching an artist, the result is uploaded (searches already saved in your browser from the last 90 days are uploaded too, in the background, keeping their date) to Tracksnare's server (Cloudflare KV) so the next visitor who opens that artist sees it at once, and the artist appears in the public **Recently searched** list on the home page. It holds music data only (songs, credits, records, links), nothing about you, and nobody can tell who made it. Deezer's and Discogs' data are left out (their terms). Before keeping it, Tracksnare's server checks the artist and a sample of its songs on MusicBrainz and Apple Music (it sends them song and artist data only, nothing about you). A shared search is deleted 90 days after the search it holds was made.
 
-To limit abuse, uploads are counted per IP address for one day: the address is stored only as an irreversible hash, which is deleted after 2 days.
+To limit abuse, uploads are counted per IP address for one day. The address is not stored as it is: it is pseudonymised with a random secret key that changes every day (HMAC), and the key and the counts are deleted after 2 days. Once the key is gone, nobody can tell which address a count belonged to.
 
 ## Who your browser talks to
 
@@ -26,6 +26,16 @@ To find songs, your browser asks these services directly. Each one receives your
 - [Wikidata and Wikimedia Commons](https://commons.wikimedia.org), for artist photos ([privacy](https://foundation.wikimedia.org/wiki/Policy:Privacy_policy))
 
 Requests to **MusicBrainz**, **Genius** and **Discogs**, and Apple Music's trending-artists chart, go through Tracksnare's own small proxy, which adds the private API keys (MusicBrainz needs none: it goes through the proxy only so its answers are shared between visitors, and your browser asks MusicBrainz directly when the proxy fails). The proxy keeps no logs of its own and only caches the public answers (song and artist data) to share them between visitors. To keep its keys from being abused, it counts the Genius and Discogs requests of each IP address per minute. The count is only held in the memory of the Cloudflare server that answers (it is never written anywhere) and goes away with it. It runs on [Cloudflare](https://www.cloudflare.com/privacypolicy/), whose own logging is covered by Cloudflare's policy.
+
+## Your rights
+
+You can exercise your rights of access, rectification, erasure, restriction of processing and objection (GDPR articles 15 to 21) by writing to hello@dev-id.dev. Tracksnare has no accounts and does not know who you are: to find what belongs to your IP address, you will need to tell us that address.
+
+**Right to object.** Your IP address is processed on the basis of legitimate interest, to prevent abuse, in two cases: the daily count of the searches you upload, and the per-minute limit of requests to Genius and Discogs through the proxy. You can object to that processing at any time, on grounds relating to your particular situation, by writing to hello@dev-id.dev.
+
+How long data is kept: the upload count and the key that pseudonymises your IP, 2 days; the per-minute limit, only in the memory of the server that answers; shared searches, 90 days from when they were made; what is stored in your browser, until you delete it.
+
+If you think your rights are not respected, you can complain to your data protection authority (in Spain, the [AEPD](https://www.aepd.es)).
 
 ## Playlists
 
