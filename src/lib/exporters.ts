@@ -17,13 +17,17 @@ const HEAD = {
 /** MusicBrainz recording ids only (others come from Discogs or Genius). */
 const mbIds = (s: Song) => s.recordingIds.filter((id) => !id.includes(':'));
 
-function cell(v: string | number | undefined) {
-  const s = String(v ?? '');
+function cell(v: string | number | undefined, sheet = false) {
+  let s = String(v ?? '');
+  // Opened in a spreadsheet, a cell starting with = + - @ is a formula: titles come from sources
+  // anyone can edit (and from shared searches), so such a cell starts with ' (OWASP's advice).
+  if (sheet && typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** `bom`: the file is for spreadsheets (the full data), not for an import service. */
 function csv(rows: (string | number | undefined)[][], bom = true) {
-  return (bom ? '\uFEFF' : '') + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+  return (bom ? '\uFEFF' : '') + rows.map((r) => r.map((v) => cell(v, bom)).join(',')).join('\r\n') + '\r\n';
 }
 
 /** Full data: one row per song × role, with sources and confidence. */

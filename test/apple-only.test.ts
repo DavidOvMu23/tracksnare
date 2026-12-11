@@ -70,3 +70,23 @@ describe('generic titles', () => {
     expect(redateSaved([s])[0]).toMatchObject({ date: '2022-06-17', year: 2022 });
   });
 });
+
+import { toCsv } from '../src/lib/exporters';
+describe('toCsv', () => {
+  const s = (title: string) => ({
+    id: 'x', title, baseTitle: title, artistCredit: 'A', mainArtists: ['A'], featuredArtists: [], releases: [], isrcs: [], recordingIds: [], roles: ['main'], confidence: 'high', sources: [], onStreaming: false,
+    credits: [{ role: 'main', label: 'Artista principal', credited: true, confidence: 'high', evidence: [] }],
+    flags: { live: false, soundtrack: false, mixtape: false, unofficial: false, compilationOnly: false },
+  }) as unknown as Song;
+  it('never writes a formula a spreadsheet would run', () => {
+    const rows = toCsv([s('=HYPERLINK("http://x","y")'), s('+1'), s('-ism'), s('@SUM(A1)'), s('Normal')], 'en').split('\r\n');
+    expect(rows[1].startsWith(`"'=HYPERLINK`)).toBe(true);
+    expect(rows[2].startsWith("'+1,")).toBe(true);
+    expect(rows[3].startsWith("'-ism,")).toBe(true);
+    expect(rows[4].startsWith("'@SUM")).toBe(true);
+    expect(rows[5].startsWith('Normal,')).toBe(true);
+  });
+  it('the playlist file keeps titles as they are (the import service reads them)', () => {
+    expect(playlistCsv([{ title: '-ism', artist: 'A', album: '', isrc: '' }]).split('\r\n')[1].startsWith('-ism,')).toBe(true);
+  });
+});
