@@ -611,24 +611,44 @@ export function withoutDeezerMedia<R extends { songs: Song[]; artist?: { image?:
  * Each song at its record's first release. MusicBrainz often lists only a reissue for some
  * songs of a record and the first edition for others: most of Extremoduro's "Rock transgresivo"
  * (1989) is dated by its 1994 reissue, so those songs showed and sorted in 1994, after records
- * of 1991–1993. A studio original whose record (same name, same artist) came out earlier on another
- * of the artist's songs takes that date. Official releases only; never a later date.
+ * of 1991–1993. A studio original takes the earliest date of its own record: the releases of its
+ * MusicBrainz release group, and the releases with no group (Apple Music's) called like it, only
+ * when the artist has a single record by that name (Weezer's self-titled albums of 1994, 2001 and
+ * 2008 are three records). Official releases only; never a later date.
  */
 export function withRecordDates(songs: Song[]): Song[] {
   const artistOf = (s: Song) => key(s.mainArtists[0] ?? s.artistCredit);
-  const first = new Map<string, string>();
+  const byGroup = new Map<string, string>();
+  const byName = new Map<string, string>();
+  const groupsNamed = new Map<string, Set<string>>();
   for (const s of songs)
     for (const r of s.releases) {
       if (!r.date || (r.status && r.status !== 'Official') || r.id.startsWith('genius-album:')) continue;
-      const k = `${albumKey(r.title)}|${artistOf(s)}`;
-      const d = earlier(first.get(k), r.date);
-      if (d) first.set(k, d);
+      const name = `${albumKey(r.title)}|${artistOf(s)}`;
+      if (r.groupId) {
+        (groupsNamed.get(name) ?? groupsNamed.set(name, new Set()).get(name)!).add(r.groupId);
+        const d = earlier(byGroup.get(r.groupId), r.date);
+        if (d) byGroup.set(r.groupId, d);
+      } else {
+        const d = earlier(byName.get(name), r.date);
+        if (d) byName.set(name, d);
+      }
     }
+  const firstOf = (s: Song): string | undefined => {
+    const name = `${albumKey(s.album!.title)}|${artistOf(s)}`;
+    const groups = groupsNamed.get(name) ?? new Set<string>();
+    const group = s.album!.groupId ?? (groups.size === 1 ? [...groups][0] : undefined);
+    // Two records by that name: a release with no group could be of either.
+    const unique = groups.size === 0 || (groups.size === 1 && (!group || groups.has(group)));
+    const own = group ? byGroup.get(group) : undefined;
+    const named = unique ? byName.get(name) : undefined;
+    return earlier(own, named);
+  };
   let changed = false;
   const out = songs.map((s) => {
     // Studio originals only: a re-recording ("versión 2004") or an instrumental is of its own year.
     if (!s.album?.title || !s.date || isTake(s)) return s;
-    const d = first.get(`${albumKey(s.album.title)}|${artistOf(s)}`);
+    const d = firstOf(s);
     if (!d || earlier(d, s.date) !== d || d === s.date || yearOf(d) === yearOf(s.date)) return s;
     changed = true;
     return { ...s, date: d, year: yearOf(d) };

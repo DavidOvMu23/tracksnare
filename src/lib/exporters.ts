@@ -102,9 +102,13 @@ export function sortSongs(songs: Song[], order: PlaylistOrder = DEFAULT_ORDER): 
   if (by === 'date') {
     // Each record stays together and in its track order, placed at the record's release date
     // (the date most of its songs share), even if a song came out earlier as a single.
+    // A record: Apple Music's album, or else the MusicBrainz release group (Weezer's three
+    // self-titled albums are three records), or else its name.
+    const keyOf = (s: Song) =>
+      s.apple?.album ? s.apple.album.toLowerCase().trim() : s.album?.groupId ? `${s.album.title.toLowerCase().trim()}#${s.album.groupId}` : albumOf(s).toLowerCase().trim() || `song:${s.id}`;
     const groups = new Map<string, Song[]>();
     for (const s of songs) {
-      const k = albumOf(s).toLowerCase().trim() || `song:${s.id}`;
+      const k = keyOf(s);
       (groups.get(k) ?? groups.set(k, []).get(k)!).push(s);
     }
     const groupDate = new Map<string, string | undefined>();
@@ -113,16 +117,17 @@ export function sortSongs(songs: Song[], order: PlaylistOrder = DEFAULT_ORDER): 
       // 1989: MusicBrainz dates most of its songs by the 1994 reissue, and the record went after
       // 1993's "¿Dónde están mis amigos?"). A song released earlier as a single does not count:
       // only releases called like the record.
-      const name = albumKey(k);
+      const name = albumKey(k.replace(/#[^#]*$/, ''));
+      // Releases of another record with the same name do not count.
+      const own = new Set(list.map((x) => x.album?.groupId).filter((g): g is string => !!g));
       const first = list
-        .flatMap((x) => x.releases.filter((r) => r.date && albumKey(r.title) === name).map((r) => r.date!))
+        .flatMap((x) => x.releases.filter((r) => r.date && albumKey(r.title) === name && (!r.groupId || !own.size || own.has(r.groupId))).map((r) => r.date!))
         .sort()[0];
       const n = new Map<string, number>();
       for (const x of list) if (x.date) n.set(x.date, (n.get(x.date) ?? 0) + 1);
       const most = [...n].sort((x, y) => y[1] - x[1] || y[0].localeCompare(x[0]))[0]?.[0];
       groupDate.set(k, first && (!most || first < most) ? first : most);
     }
-    const keyOf = (s: Song) => albumOf(s).toLowerCase().trim() || `song:${s.id}`;
     return [...songs].sort((a, b) => {
       const ka = keyOf(a), kb = keyOf(b);
       const x = groupDate.get(ka), y = groupDate.get(kb);

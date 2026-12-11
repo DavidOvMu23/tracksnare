@@ -70,3 +70,32 @@ describe("songs at their record's first release", () => {
     expect(out[0].year).toBe(1989);
   });
 });
+
+describe('records with the same name', () => {
+  // Weezer's self-titled albums: three records called "Weezer" (1994, 2001, 2008).
+  const rel = (group: string, date: string) => ({ id: `w${group}${date}`, groupId: group, title: 'Weezer', date, secondary: [], status: 'Official' });
+  const w = (title: string, group: string, date: string, pos: number) => ({
+    ...song(title, { date, album: rel(group, date) }),
+    mainArtists: ['Weezer'],
+    artistCredit: 'Weezer',
+    trackPos: pos,
+    releases: [rel(group, date)],
+  });
+  const blue = [w('My Name Is Jonas', 'blue', '1994-05-10', 1), w('Buddy Holly', 'blue', '1994-05-10', 4)];
+  const green = [w("Don't Let Go", 'green', '2001-05-15', 1), w('Island in the Sun', 'green', '2001-05-15', 4)];
+  const red = [w('Troublemaker', 'red', '2008-06-03', 1), w('Pork and Beans', 'red', '2008-06-03', 3)];
+  const all = [...red, ...blue, ...green];
+  it('keep their own dates', () => {
+    expect(withRecordDates(all).map((s) => s.date)).toEqual(all.map((s) => s.date));
+  });
+  it('go each at its date, each in its track order', () => {
+    expect(sortSongs(all, { by: 'date', desc: false }).map((s) => s.title)).toEqual([
+      'My Name Is Jonas', 'Buddy Holly', "Don't Let Go", 'Island in the Sun', 'Troublemaker', 'Pork and Beans',
+    ]);
+  });
+  it("a release with no group (Apple's) is not taken for either record", () => {
+    const apple1994 = { id: 'apple-album:1', title: 'Weezer', date: '1994-05-10', secondary: [], status: 'Official' };
+    const red2 = red.map((s) => ({ ...s, releases: [...s.releases, apple1994] }));
+    expect(withRecordDates([...blue, ...red2]).slice(2).map((s) => s.date)).toEqual(['2008-06-03', '2008-06-03']);
+  });
+});
