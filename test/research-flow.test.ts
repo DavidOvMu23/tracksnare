@@ -30,6 +30,8 @@ const release = (id: string, title: string, date: string, tracks: ReturnType<typ
   media: [{ tracks }],
 });
 
+// MusicBrainz failing (its loose recordings), for the test of a search that fails.
+const FAIL = { on: false };
 // MusicBrainz, by the start of the path the engine asks for.
 const MB: [RegExp, unknown][] = [
   [new RegExp(`^artist/${ROBE}\\?`), { id: ROBE, name: 'Robe', type: 'Person', aliases: [], relations: [{ 'target-type': 'artist', type: 'member of band', direction: 'forward', artist: { id: BAND, name: 'Extremoduro' } }] }],
@@ -67,7 +69,10 @@ const appleSearch = vi.fn(async (_term: string) => [] as AppleTrack[]);
 
 vi.mock('../src/lib/sources', async (orig) => ({
   ...(await orig<typeof import('../src/lib/sources')>()),
-  mb: async (path: string) => MB.find(([re]) => re.test(path))?.[1] ?? (path.startsWith('recording?') ? { 'recording-count': 0, recordings: [] } : { 'release-count': 0, releases: [] }),
+  mb: async (path: string) => {
+    if (FAIL.on && path.startsWith('recording?artist=')) throw new Error('MusicBrainz 500');
+    return MB.find(([re]) => re.test(path))?.[1] ?? (path.startsWith('recording?') ? { 'recording-count': 0, recordings: [] } : { 'release-count': 0, releases: [] });
+  },
   dz: async (path: string) => {
     const isrc = path.match(/^track\/isrc:(\w+)/)?.[1];
     const d = isrc && DZ[isrc];
@@ -88,6 +93,12 @@ vi.mock('../src/lib/extra-sources', async (orig) => ({
     return id ? { response: { song: geniusSong(id, G.songs[id - 70]) } } : null;
   },
 }));
+// Each rebuild of the song list (the Apple Music rounds rebuild it every few seconds).
+const builds = { n: 0 };
+vi.mock('../src/lib/merge', async (orig) => {
+  const m = await orig<typeof import('../src/lib/merge')>();
+  return { ...m, buildSongs: (...a: Parameters<typeof m.buildSongs>) => (builds.n++, m.buildSongs(...a)) };
+});
 vi.mock('../src/lib/photo', () => ({ artistPhoto: async () => undefined }));
 vi.mock('../src/lib/apple', async (orig) => ({
   ...(await orig<typeof import('../src/lib/apple')>()),
@@ -195,6 +206,21 @@ describe('the whole search', () => {
       expect(titles).toContain('Genius Only');
     } finally {
       G.on = false;
+    }
+  });
+
+  it('a search that fails stops: no more Apple Music rounds', async () => {
+    FAIL.on = true;
+    try {
+      const p = research(ROBE, { depth: 'deep', onProgress: () => {}, onPartial: () => {} });
+      const failed = p.then(() => false, () => true);
+      for (let i = 0; i < 40; i++) await vi.advanceTimersByTimeAsync(500);
+      expect(await failed).toBe(true);
+      const at = builds.n;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(builds.n).toBe(at);
+    } finally {
+      FAIL.on = false;
     }
   });
 });

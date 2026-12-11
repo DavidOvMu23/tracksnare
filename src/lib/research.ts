@@ -298,6 +298,8 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
     }
   };
   const dzWorker = Promise.all([dzOne(), dzOne(), dzOne()]);
+  // The Apple Music rounds run until this is set (the last sweep, or the search failing).
+  let appleFinal = false;
   const pushObs = (o: Observation) => {
     observations.push(o);
     verifyIsrc(o.isrcs, o.title);
@@ -397,7 +399,6 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
   // one the songs Deezer has already confirmed. Nothing is asked twice. The final sweep
   // (appleRound(true)) does the rest and the catalogues of the other artists.
   let appleOk = false;
-  let appleFinal = false;
   let appleErrors = 0;
   const appleDone = { upcs: new Set<string>(), dzAlbums: new Set<number>(), terms: new Set<string>(), artists: new Set<string>() };
   // A failed request is not marked as done: the next round (and the final sweep) tries it again.
@@ -996,8 +997,12 @@ export async function research(mbid: string, cb: ResearchCallbacks): Promise<Res
   cb.onProgress({ phase, message, ratio, songs: songs.length });
   return final;
   } finally {
-    // Stops the Deezer worker if the research fails or is cancelled.
+    // A search that fails or is cancelled stops its workers: the Deezer queue is dropped and the
+    // Apple Music rounds end (they kept rebuilding the list and asking Apple every few seconds
+    // for as long as the page stayed on the error).
     dzStop = true;
+    dzQueue.length = 0;
+    appleFinal = true;
   }
 }
 

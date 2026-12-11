@@ -128,6 +128,8 @@ export function useResearch(mbid: string, openShared = false) {
       remember(final);
     } catch (e) {
       if ((e as Error).name === 'AbortError' || c.signal.aborted) return;
+      // Whatever of this search is still asking (a band's search, Apple Music) stops too.
+      c.abort();
       setError((e as Error).message || 'Algo ha fallado.');
       setProgress((p) => (p ? { ...p, phase: 'error' } : p));
     } finally {
