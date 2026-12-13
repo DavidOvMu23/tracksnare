@@ -74,13 +74,14 @@ export default function Home() {
     });
     return () => ctrl.abort();
   }, []);
-  // The visitor's own artists are already in their list above.
-  const othersShown = others.filter((x) => !recent.some((r) => r.mbid === x.mbid)).slice(0, 12);
+  const recentShown = recent.slice(0, 5);
+  // The visitor's own artists shown above are not repeated.
+  const othersShown = others.filter((x) => !recentShown.some((r) => r.mbid === x.mbid)).slice(0, 12);
   const t = useT();
   const scope = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useSplitReveal(title, [t.heroTitle]);
-  useScrollReveal(scope, [recent.length, othersShown.length]);
+  useScrollReveal(scope, [recentShown.map((x) => x.mbid).join(), othersShown.map((x) => x.mbid).join()]);
   const [example, setExample] = useState<{ q: string; at: number }>();
   // The strip: the most played artists this week on Apple Music (Apple's public chart, through
   // our proxy), with their Wikimedia Commons photo, found on Wikidata by their Apple Music artist ID (or, failing that, as the only musician with that exact name).
@@ -156,14 +157,13 @@ export default function Home() {
       </section>
 
       <div className="wrap page-body">
-        {recent.length > 0 && (
+        {recentShown.length > 0 && (
           <section>
             <div className="section-head reveal">
               <h2>{t.yourArtists}</h2>
-              <span className="count">{String(recent.length).padStart(2, '0')}</span>
             </div>
             <div className="recent-grid">
-              {recent.map((a) => (
+              {recentShown.map((a) => (
                 <a key={a.mbid} className="card reveal" href={`#/artista/${a.mbid}?guardada`} onPointerMove={tilt} onPointerLeave={untilt}>
                   <button
                     className="remove"
@@ -194,7 +194,6 @@ export default function Home() {
           <section className="others">
             <div className="section-head minor reveal">
               <h2>{t.recentlySearched}</h2>
-              <span className="count">{String(othersShown.length).padStart(2, '0')}</span>
             </div>
             <p className="section-hint reveal">{t.recentlySearchedHint}</p>
             <div className="others-list">

@@ -184,13 +184,11 @@ img.avatar, img.pill-photo, img.card-photo, img.artist-photo { object-position: 
 .page-body { padding-bottom: 80px; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 96px 0 28px; }
 .section-head h2 { margin: 0; font-size: clamp(34px, 5vw, 72px); line-height: .95; }
-.section-head .count { color: var(--fg-3); font-size: clamp(20px, 2vw, 28px); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; }
 /* Other visitors' searches: a compact list, below the visitor's own artists in weight. */
 .section-head.minor { margin: 64px 0 6px; }
 .section-head.minor h2 { font-size: clamp(22px, 2.6vw, 32px); }
-.section-head.minor .count { font-size: 16px; }
 .others-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 8px; }
 .others .section-hint { margin: 8px 0 18px; }
 .other { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: inherit; text-decoration: none; min-width: 0; transition: border-color .2s, background .2s; }
